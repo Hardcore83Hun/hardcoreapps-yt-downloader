@@ -1,0 +1,237 @@
+﻿import os
+import threading
+import flet as ft
+import yt_dlp
+
+APP_VERSION = "v1.0.0"
+
+class DownloadCancelled(Exception):
+    pass
+
+def main(page: ft.Page):
+    page.title = f"YT Letöltő - HardcoreApps ({APP_VERSION})"
+    page.theme_mode = ft.ThemeMode.DARK
+    page.padding = 16
+    page.scroll = ft.ScrollMode.AUTO
+
+    stop_event = threading.Event()
+    state = {"downloading": False, "idx": 0, "total": 0}
+
+    url_box = ft.TextField(
+        label="Linkek (soronként 1 URL)",
+        multiline=True,
+        min_lines=4,
+        max_lines=6,
+        hint_text="Illeszd be ide a YouTube linkeket...",
+    )
+
+    fmt_dropdown = ft.Dropdown(
+        label="Formátum",
+        value="Videó (MP4)",
+        options=[
+            ft.dropdown.Option("Videó (MP4)"),
+            ft.dropdown.Option("Csak hang (M4A/MP3)"),
+        ],
+        expand=True,
+    )
+
+    qual_dropdown = ft.Dropdown(
+        label="Minőség",
+        value="Legjobb elérhető",
+        options=[
+            ft.dropdown.Option("Legjobb elérhető"),
+            ft.dropdown.Option("1080p"),
+            ft.dropdown.Option("720p"),
+            ft.dropdown.Option("480p"),
+        ],
+        expand=True,
+    )
+
+    def on_fmt_change(e):
+        if fmt_dropdown.value == "Videó (MP4)":
+            qual_dropdown.options = [
+                ft.dropdown.Option("Legjobb elérhető"),
+                ft.dropdown.Option("1080p"),
+                ft.dropdown.Option("720p"),
+                ft.dropdown.Option("480p"),
+            ]
+            qual_dropdown.value = "Legjobb elérhető"
+        else:
+            qual_dropdown.options = [
+                ft.dropdown.Option("Magas minőség"),
+                ft.dropdown.Option("Közepes minőség"),
+            ]
+            qual_dropdown.value = "Magas minőség"
+        page.update()
+
+    fmt_dropdown.on_change = on_fmt_change
+
+    dir_field = ft.TextField(
+        label="Mentési mappa útvonala",
+        value="/storage/emulated/0/Download/HardcoreApps",
+    )
+
+    progress_bar = ft.ProgressBar(value=0, color=ft.Colors.RED_600)
+    status_text = ft.Text("Várakozás linkekre...", size=13)
+
+    def paste_clipboard(e):
+        clip = page.get_clipboard()
+        if clip:
+            clip = clip.strip()
+            url_box.value = (url_box.value.strip() + "\n" + clip).strip()
+            page.update()
+
+    def clear_urls(e):
+        if not state["downloading"]:
+            url_box.value = ""
+            progress_bar.value = 0
+            status_text.value = "Várakozás linkekre..."
+            page.update()
+
+    def progress_hook(d):
+        if stop_event.is_set():
+            raise DownloadCancelled("Leállítva")
+        if d["status"] == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            downloaded = d.get("downloaded_bytes", 0)
+            if total:
+                pct = downloaded / total
+                progress_bar.value = pct
+                status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {int(pct * 100)}%"
+                page.update()
+
+    def stop_download(e):
+        if state["downloading"]:
+            stop_event.set()
+            stop_btn.disabled = True
+            status_text.value = "Leállítás folyamatban..."
+            page.update()
+
+    def download_worker(links):
+        save_dir = dir_field.value.strip() or "/storage/emulated/0/Download/HardcoreApps"
+        os.makedirs(save_dir, exist_ok=True)
+        outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
+
+        if fmt_dropdown.value == "Videó (MP4)":
+            if qual_dropdown.value == "Legjobb elérhető":
+                fmt = "best[ext=mp4]/best"
+            else:
+                h = qual_dropdown.value.replace("p", "")
+                fmt = f"best[height<={h}][ext=mp4]/best[height<={h}]/best"
+        else:
+            fmt = "bestaudio[ext=m4a]/bestaudio/best"
+
+        ydl_opts = {
+            "format": fmt,
+            "outtmpl": outtmpl,
+            "progress_hooks": [progress_hook],
+            "nocheckcertificate": True,
+        }
+
+        state["total"] = len(links)
+        ok = 0
+        try:
+            for idx, url in enumerate(links, start=1):
+                if stop_event.is_set():
+                    raise DownloadCancelled("Leállítva")
+                state["idx"] = idx
+                progress_bar.value = 0
+                status_text.value = f"[{idx}/{state['total']}] Kapcsolódás..."
+                page.update()
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([url])
+                ok += 1
+            status_text.value = f"Kész! Letöltve: {ok}/{state['total']} fájl."
+            status_text.color = ft.Colors.GREEN_400
+        except DownloadCancelled:
+            status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
+            status_text.color = ft.Colors.RED_400
+        except Exception as ex:
+            status_text.value = f"Hiba: {str(ex)[:40]}..."
+            status_text.color = ft.Colors.RED_400
+        finally:
+            state["downloading"] = False
+            play_btn.disabled = False
+            stop_btn.disabled = True
+            page.update()
+
+    def start_download(e):
+        links = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
+        if not links:
+            status_text.value = "Hiba: Adj meg legalább egy linket!"
+            status_text.color = ft.Colors.RED_400
+            page.update()
+            return
+
+        stop_event.clear()
+        state["downloading"] = True
+        play_btn.disabled = True
+        stop_btn.disabled = False
+        status_text.color = None
+        progress_bar.value = 0
+        page.update()
+        threading.Thread(target=download_worker, args=(links,), daemon=True).start()
+
+    play_btn = ft.ElevatedButton(
+        "▶ Play (Indítás)",
+        bgcolor=ft.Colors.GREEN_700,
+        color=ft.Colors.WHITE,
+        on_click=start_download,
+        expand=True,
+    )
+    stop_btn = ft.ElevatedButton(
+        "■ Stop",
+        bgcolor=ft.Colors.RED_700,
+        color=ft.Colors.WHITE,
+        on_click=stop_download,
+        disabled=True,
+    )
+
+    def toggle_theme(e):
+        page.theme_mode = ft.ThemeMode.LIGHT if theme_switch.value else ft.ThemeMode.DARK
+        page.update()
+
+    theme_switch = ft.Switch(label="Világos háttér", value=False, on_change=toggle_theme)
+
+    download_tab = ft.Column(
+        [
+            ft.Row([
+                ft.ElevatedButton("+ Vágólap", on_click=paste_clipboard),
+                ft.OutlinedButton("Törlés", on_click=clear_urls),
+            ]),
+            url_box,
+            ft.Row([fmt_dropdown, qual_dropdown]),
+            progress_bar,
+            ft.Row([play_btn, stop_btn]),
+            status_text,
+        ],
+        spacing=12,
+    )
+
+    settings_tab = ft.Column(
+        [
+            ft.Text("Mentési hely beállítása:", weight=ft.FontWeight.BOLD),
+            dir_field,
+            ft.Divider(),
+            ft.Text("Megjelenés:", weight=ft.FontWeight.BOLD),
+            theme_switch,
+        ],
+        spacing=14,
+    )
+
+    tabs = ft.Tabs(
+        selected_index=0,
+        tabs=[
+            ft.Tab(text="Letöltés", content=ft.Container(download_tab, padding=10)),
+            ft.Tab(text="Beállítások", content=ft.Container(settings_tab, padding=10)),
+        ],
+        expand=True,
+    )
+
+    page.add(
+        ft.Text("YouTube Videó & Hang Letöltő", size=20, weight=ft.FontWeight.BOLD),
+        tabs,
+        ft.Text(f"Created by HardcoreApps • {APP_VERSION}", size=11, italic=True, color=ft.Colors.GREY_500),
+    )
+
+ft.app(target=main)
