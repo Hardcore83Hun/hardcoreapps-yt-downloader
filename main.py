@@ -1,10 +1,7 @@
 import os
-import time
-import asyncio
 import threading
 import flet as ft
 import yt_dlp
-from shazamio import Shazam
 
 APP_VERSION = "v1.1.0"
 
@@ -17,13 +14,7 @@ def main(page: ft.Page):
     page.padding = ft.padding.only(left=16, right=16, top=42, bottom=16)
 
     stop_event = threading.Event()
-    state = {"downloading": False, "idx": 0, "total": 0, "recording": False}
-
-    audio_rec = ft.AudioRecorder(
-        audio_encoder=ft.AudioEncoder.WAV,
-        sample_rate=44100,
-    )
-    page.overlay.append(audio_rec)
+    state = {"downloading": False, "idx": 0, "total": 0}
 
     url_box = ft.TextField(
         label="Linkek (soronként 1 URL)",
@@ -33,6 +24,99 @@ def main(page: ft.Page):
         hint_text="Illeszd be ide a YouTube linkeket...",
     )
 
+    # --- GYORS ZENEKERESŐ PANEL (CÍM / ELŐADÓ ALAPJÁN) ---
+    search_input = ft.TextField(
+        label="Előadó vagy zene címe",
+        hint_text="Pl. Y-Ray Before I Go...",
+        expand=True,
+    )
+    search_status = ft.Text("", size=12, color=ft.Colors.BLUE_200)
+    search_result_title = ft.Text("", size=14, weight=ft.FontWeight.BOLD)
+    search_cover = ft.Image(src="", width=80, height=50, fit=ft.ImageFit.COVER, border_radius=6, visible=False)
+    found_yt_url = {"url": ""}
+
+    def add_searched_to_box(e):
+        if found_yt_url["url"]:
+            url_box.value = (url_box.value.strip() + "\n" + found_yt_url["url"]).strip()
+            search_panel.visible = False
+            check_first_link(None)
+            page.update()
+
+    search_add_btn = ft.ElevatedButton(
+        "⬇ Hozzáadás a letöltéshez",
+        bgcolor=ft.Colors.RED_700,
+        color=ft.Colors.WHITE,
+        on_click=add_searched_to_box,
+        visible=False,
+    )
+
+    def run_yt_search(e):
+        q = (search_input.value or "").strip()
+        if not q:
+            search_status.value = "Írj be egy előadót vagy címet!"
+            page.update()
+            return
+        search_btn_go.disabled = True
+        search_add_btn.visible = False
+        search_cover.visible = False
+        search_result_title.value = ""
+        search_status.value = "🔍 Keresés a YouTube-on..."
+        page.update()
+
+        def worker():
+            try:
+                with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+                    res = ydl.extract_info(f"ytsearch1:{q}", download=False)
+                    entries = res.get("entries", [])
+                    if entries:
+                        vid = entries[0]
+                        vid_id = vid.get("id", "")
+                        found_yt_url["url"] = "https://youtube.com" + vid_id
+                        search_result_title.value = vid.get("title", "")[:55]
+                        thumb = vid.get("thumbnail", "")
+                        if thumb:
+                            search_cover.src = thumb
+                            search_cover.visible = True
+                        search_add_btn.visible = True
+                        search_status.value = "Találat! Készen áll a letöltésre:"
+                    else:
+                        search_status.value = "Nem találtam ilyen zenét."
+            except Exception as ex:
+                search_status.value = f"Hiba: {str(ex)[:38]}"
+            finally:
+                search_btn_go.disabled = False
+                page.update()
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    search_btn_go = ft.ElevatedButton("Keresés", on_click=run_yt_search)
+
+    search_panel = ft.Container(
+        content=ft.Column([
+            ft.Row([
+                search_input,
+                search_btn_go,
+                ft.IconButton(ft.Icons.CLOSE, on_click=lambda e: setattr(search_panel, "visible", False) or page.update()),
+            ]),
+            search_status,
+            ft.Row([search_cover, ft.Column([search_result_title], expand=True)]),
+            search_add_btn,
+        ], spacing=8),
+        padding=10,
+        border_radius=10,
+        bgcolor=ft.Colors.BLUE_GREY_900,
+        visible=False,
+    )
+
+    open_search_btn = ft.ElevatedButton(
+        "🎵 Zene keresése név alapján",
+        bgcolor=ft.Colors.BLUE_700,
+        color=ft.Colors.WHITE,
+        on_click=lambda e: setattr(search_panel, "visible", not search_panel.visible) or page.update(),
+        expand=True,
+    )
+
+    # --- ELŐNÉZET KÁRTYA (VIDEÓ / HANG ELLENŐRZÉS) ---
     preview_title = ft.Text("", weight=ft.FontWeight.BOLD, size=13)
     preview_meta = ft.Text("", size=11, color=ft.Colors.GREY_400)
     preview_img = ft.Image(src="", width=110, height=62, fit=ft.ImageFit.COVER, border_radius=6, visible=False)
@@ -81,113 +165,6 @@ def main(page: ft.Page):
             page.update()
 
         threading.Thread(target=worker, daemon=True).start()
-
-    shazam_status = ft.Text("", size=12, color=ft.Colors.BLUE_200)
-    shazam_result_title = ft.Text("", size=14, weight=ft.FontWeight.BOLD)
-    shazam_cover = ft.Image(src="", width=64, height=64, border_radius=8, visible=False)
-    shazam_yt_url = {"url": ""}
-
-    def add_recognized_to_box(e):
-        if shazam_yt_url["url"]:
-            url_box.value = (url_box.value.strip() + "\n" + shazam_yt_url["url"]).strip()
-            shazam_panel.visible = False
-            check_first_link(None)
-            page.update()
-
-    shazam_add_btn = ft.ElevatedButton(
-        "⬇ Hozzáadás a letöltéshez",
-        bgcolor=ft.Colors.RED_700,
-        color=ft.Colors.WHITE,
-        on_click=add_recognized_to_box,
-        visible=False,
-    )
-
-    shazam_panel = ft.Container(
-        content=ft.Column([
-            ft.Row([
-                shazam_cover,
-                ft.Column([shazam_status, shazam_result_title], spacing=4, expand=True),
-                ft.IconButton(ft.Icons.CLOSE, on_click=lambda e: setattr(shazam_panel, "visible", False) or page.update()),
-            ], spacing=10),
-            shazam_add_btn,
-        ], spacing=8),
-        padding=10,
-        border_radius=10,
-        bgcolor=ft.Colors.BLUE_GREY_900,
-        visible=False,
-    )
-
-    def recognize_music_click(e):
-        if state["recording"]:
-            return
-        state["recording"] = True
-        mic_btn.disabled = True
-        shazam_panel.visible = True
-        shazam_add_btn.visible = False
-        shazam_cover.visible = False
-        shazam_result_title.value = ""
-        shazam_status.value = "🎤 Hallgatás (6 másodperc)... Tartsd a hangforráshoz!"
-        page.update()
-
-        def rec_worker():
-            rec_path = os.path.join(os.path.expanduser("~"), "ha_shazam_sample.wav")
-            try:
-                audio_rec.start_recording(rec_path)
-                time.sleep(6)
-                audio_rec.stop_recording()
-                shazam_status.value = "🔍 Zenefelismerés folyamatban..."
-                page.update()
-
-                async def run_shazam():
-                    shazam = Shazam()
-                    return await shazam.recognize(rec_path)
-
-                loop = asyncio.new_event_loop()
-                out = loop.run_until_complete(run_shazam())
-                loop.close()
-
-                track = out.get("track")
-                if track:
-                    title = track.get("title", "")
-                    subtitle = track.get("subtitle", "")
-                    full_name = f"{subtitle} - {title}"
-                    shazam_result_title.value = full_name
-                    cover_url = track.get("images", {}).get("coverart", "")
-                    if cover_url:
-                        shazam_cover.src = cover_url
-                        shazam_cover.visible = True
-
-                    shazam_status.value = "YouTube link keresése..."
-                    page.update()
-
-                    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
-                        search = ydl.extract_info(f"ytsearch1:{full_name}", download=False)
-                        entries = search.get("entries", [])
-                        if entries:
-                            vid_id = entries[0].get("id", "")
-                            shazam_yt_url["url"] = f"https://youtube.com{vid_id}"
-                            shazam_add_btn.visible = True
-                            shazam_status.value = "Találat! Készen áll a letöltésre:"
-                        else:
-                            shazam_status.value = "Felismerve, de nem találtam YT videót."
-                else:
-                    shazam_status.value = "Nem sikerült felismerni. Próbáld közelebb a hangforráshoz!"
-            except Exception as ex:
-                shazam_status.value = f"Hiba: {str(ex)[:42]}"
-            finally:
-                state["recording"] = False
-                mic_btn.disabled = False
-                page.update()
-
-        threading.Thread(target=rec_worker, daemon=True).start()
-
-    mic_btn = ft.ElevatedButton(
-        "🎤 Zene felismerése",
-        bgcolor=ft.Colors.BLUE_700,
-        color=ft.Colors.WHITE,
-        on_click=recognize_music_click,
-        expand=True,
-    )
 
     fmt_dropdown = ft.Dropdown(
         label="Formátum",
@@ -360,8 +337,8 @@ def main(page: ft.Page):
 
     download_view = ft.Column(
         [
-            ft.Row([mic_btn]),
-            shazam_panel,
+            ft.Row([open_search_btn]),
+            search_panel,
             ft.Row([
                 ft.ElevatedButton("+ Vágólap", on_click=paste_clipboard, expand=True),
                 ft.OutlinedButton("🔍 Ellenőrzés", on_click=check_first_link),
