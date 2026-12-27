@@ -1,4 +1,5 @@
-﻿import os
+
+import os
 import threading
 import flet as ft
 import yt_dlp
@@ -11,8 +12,7 @@ class DownloadCancelled(Exception):
 def main(page: ft.Page):
     page.title = f"YT Letöltő - HardcoreApps ({APP_VERSION})"
     page.theme_mode = ft.ThemeMode.DARK
-    page.padding = 16
-    page.scroll = ft.ScrollMode.AUTO
+    page.padding = ft.padding.only(left=16, right=16, top=42, bottom=16)
 
     stop_event = threading.Event()
     state = {"downloading": False, "idx": 0, "total": 0}
@@ -20,8 +20,8 @@ def main(page: ft.Page):
     url_box = ft.TextField(
         label="Linkek (soronként 1 URL)",
         multiline=True,
-        min_lines=4,
-        max_lines=6,
+        min_lines=3,
+        max_lines=5,
         hint_text="Illeszd be ide a YouTube linkeket...",
     )
 
@@ -147,7 +147,7 @@ def main(page: ft.Page):
             status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
             status_text.color = ft.Colors.RED_400
         except Exception as ex:
-            status_text.value = f"Hiba: {str(ex)[:40]}..."
+            status_text.value = f"Hiba: {str(ex)[:45]}..."
             status_text.color = ft.Colors.RED_400
         finally:
             state["downloading"] = False
@@ -193,7 +193,7 @@ def main(page: ft.Page):
 
     theme_switch = ft.Switch(label="Világos háttér", value=False, on_change=toggle_theme)
 
-    download_tab = ft.Column(
+    download_view = ft.Column(
         [
             ft.Row([
                 ft.ElevatedButton("+ Vágólap", on_click=paste_clipboard),
@@ -206,9 +206,10 @@ def main(page: ft.Page):
             status_text,
         ],
         spacing=12,
+        scroll=ft.ScrollMode.AUTO,
     )
 
-    settings_tab = ft.Column(
+    settings_view = ft.Column(
         [
             ft.Text("Mentési hely beállítása:", weight=ft.FontWeight.BOLD),
             dir_field,
@@ -217,20 +218,31 @@ def main(page: ft.Page):
             theme_switch,
         ],
         spacing=14,
+        scroll=ft.ScrollMode.AUTO,
     )
 
-    tabs = ft.Tabs(
+    content_area = ft.Container(content=download_view, expand=True, padding=ft.padding.only(top=10))
+
+    def on_nav_change(e):
+        if e.control.selected_index == 0:
+            content_area.content = download_view
+        else:
+            content_area.content = settings_view
+        page.update()
+
+    nav_bar = ft.CupertinoSlidingSegmentedButton(
         selected_index=0,
-        tabs=[
-            ft.Tab(text="Letöltés", content=ft.Container(download_tab, padding=10)),
-            ft.Tab(text="Beállítások", content=ft.Container(settings_tab, padding=10)),
+        on_change=on_nav_change,
+        controls=[
+            ft.Text("Letöltés", weight=ft.FontWeight.BOLD),
+            ft.Text("Beállítások", weight=ft.FontWeight.BOLD),
         ],
-        expand=True,
     )
 
     page.add(
         ft.Text("YouTube Videó & Hang Letöltő", size=20, weight=ft.FontWeight.BOLD),
-        tabs,
+        nav_bar,
+        content_area,
         ft.Text(f"Created by HardcoreApps • {APP_VERSION}", size=11, italic=True, color=ft.Colors.GREY_500),
     )
 
