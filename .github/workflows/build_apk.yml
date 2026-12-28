@@ -48,7 +48,8 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > hardcoreapps.keystore
-          flet build apk --project "YT Letolto HardcoreApps" --org "org.hardcoreapps" --build-version "1.2.0" --compile-sdk 35 --android-signing-key-store hardcoreapps.keystore --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          printf '\n[tool.flet.android]\ncompile_sdk_version = 35\n' >> pyproject.toml
+          flet build apk --project "YT Letolto HardcoreApps" --org "org.hardcoreapps" --build-version "1.2.0" --android-signing-key-store hardcoreapps.keystore --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
