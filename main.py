@@ -18,10 +18,6 @@ def main(page: ft.Page):
         stop_event = threading.Event()
         state = {"downloading": False, "idx": 0, "total": 0}
 
-        # Jogosultságkérő az Android tárhelyhez
-        perm_handler = ft.PermissionHandler()
-        page.overlay.append(perm_handler)
-
         url_box = ft.TextField(
             label="Linkek (soronként 1 URL)",
             multiline=True,
@@ -312,8 +308,7 @@ def main(page: ft.Page):
                     status_text.value = f"[{idx}/{state['total']}] Kapcsolódás..."
                     page.update()
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                        info = ydl.extract_info(url, download=True)
-                        saved_file = ydl.prepare_filename(info)
+                        ydl.download([url])
                     ok += 1
                 status_text.value = f"Kész! Mentve ide: {save_dir}"
                 status_text.color = "#66BB6A"
@@ -336,11 +331,6 @@ def main(page: ft.Page):
                 status_text.color = "#EF5350"
                 page.update()
                 return
-
-            try:
-                perm_handler.request_permission(ft.PermissionType.STORAGE)
-            except Exception:
-                pass
 
             stop_event.clear()
             state["downloading"] = True
@@ -401,10 +391,6 @@ def main(page: ft.Page):
             [
                 ft.Text("Mentési hely beállítása:", weight=ft.FontWeight.BOLD),
                 dir_field,
-                ft.ElevatedButton(
-                    "🔓 Tárhely-engedély kérése",
-                    on_click=lambda e: perm_handler.request_permission(ft.PermissionType.STORAGE),
-                ),
                 ft.Divider(),
                 ft.Text("Megjelenés:", weight=ft.FontWeight.BOLD),
                 theme_switch,
