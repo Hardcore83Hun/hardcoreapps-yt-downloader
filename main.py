@@ -26,32 +26,21 @@ def main(page: ft.Page):
             hint_text="Illeszd be ide a YouTube linkeket...",
         )
 
-        # --- GYORS ZENEKERESŐ PANEL ---
+        # --- 20 TALÁLATOS ZENEKERESŐ PANEL ---
         search_input = ft.TextField(
             label="Előadó vagy zene címe",
-            hint_text="Pl. Y-Ray Before I Go...",
+            hint_text="Pl. Amnesys...",
             expand=True,
         )
         search_status = ft.Text("", size=12, color="#90CAF9")
-        search_result_title = ft.Text("", size=14, weight=ft.FontWeight.BOLD)
-        search_cover = ft.Image(src="", width=80, height=50, fit=ft.ImageFit.COVER, border_radius=6, visible=False)
-        found_yt_url = {"url": ""}
+        search_results_col = ft.Column(spacing=8)
 
-        def add_searched_to_box(e):
-            if found_yt_url["url"]:
-                current = (url_box.value or "").strip()
-                url_box.value = (current + "\n" + found_yt_url["url"]).strip()
-                search_panel.visible = False
-                check_first_link(None)
-                page.update()
-
-        search_add_btn = ft.ElevatedButton(
-            "⬇ Hozzáadás a letöltéshez",
-            bgcolor="#C62828",
-            color="#FFFFFF",
-            on_click=add_searched_to_box,
-            visible=False,
-        )
+        def add_url_from_list(yt_url):
+            current = (url_box.value or "").strip()
+            url_box.value = (current + "\n" + yt_url).strip()
+            status_text.value = "Hozzáadva a letöltési listához!"
+            status_text.color = "#90CAF9"
+            page.update()
 
         def run_yt_search(e):
             q = (search_input.value or "").strip()
@@ -60,29 +49,51 @@ def main(page: ft.Page):
                 page.update()
                 return
             search_btn_go.disabled = True
-            search_add_btn.visible = False
-            search_cover.visible = False
-            search_result_title.value = ""
-            search_status.value = "🔍 Keresés a YouTube-on..."
+            search_results_col.controls.clear()
+            search_status.value = "🔍 20 találat keresése a YouTube-on..."
             page.update()
 
             def worker():
                 try:
                     import yt_dlp
-                    with yt_dlp.YoutubeDL({"quiet": True, "nocheckcertificate": True}) as ydl:
-                        res = ydl.extract_info(f"ytsearch1:{q}", download=False)
+                    ydl_search_opts = {
+                        "quiet": True,
+                        "extract_flat": True,
+                        "nocheckcertificate": True,
+                    }
+                    with yt_dlp.YoutubeDL(ydl_search_opts) as ydl:
+                        res = ydl.extract_info(f"ytsearch20:{q}", download=False)
                         entries = res.get("entries", [])
                         if entries:
-                            vid = entries[0]
-                            vid_id = vid.get("id", "")
-                            found_yt_url["url"] = "https://youtube.com" + vid_id
-                            search_result_title.value = vid.get("title", "")[:55]
-                            thumb = vid.get("thumbnail", "")
-                            if thumb:
-                                search_cover.src = thumb
-                                search_cover.visible = True
-                            search_add_btn.visible = True
-                            search_status.value = "Találat! Készen áll a letöltésre:"
+                            search_status.value = f"{len(entries)} találat (koppints a + gombra):"
+                            for item in entries:
+                                vid_id = item.get("id", "")
+                                if not vid_id:
+                                    continue
+                                full_url = "https://youtube.com" + "/watch?v=" + vid_id
+                                title = (item.get("title") or "Ismeretlen cím")[:45]
+                                dur = item.get("duration") or 0
+                                mins, secs = divmod(int(dur), 60)
+                                dur_str = f"{mins}:{secs:02d}" if dur else ""
+
+                                row = ft.Container(
+                                    content=ft.Row([
+                                        ft.Column([
+                                            ft.Text(title, size=12, weight=ft.FontWeight.BOLD),
+                                            ft.Text(dur_str, size=10, color="#BDBDBD"),
+                                        ], spacing=2, expand=True),
+                                        ft.ElevatedButton(
+                                            "+ Hozzáad",
+                                            bgcolor="#C62828",
+                                            color="#FFFFFF",
+                                            on_click=lambda ev, u=full_url: add_url_from_list(u),
+                                        ),
+                                    ], spacing=8),
+                                    padding=6,
+                                    border_radius=6,
+                                    bgcolor="#26262B",
+                                )
+                                search_results_col.controls.append(row)
                         else:
                             search_status.value = "Nem találtam ilyen zenét."
                 except Exception as ex:
@@ -103,8 +114,7 @@ def main(page: ft.Page):
                     ft.TextButton("X", on_click=lambda e: setattr(search_panel, "visible", False) or page.update()),
                 ]),
                 search_status,
-                ft.Row([search_cover, ft.Column([search_result_title], expand=True)]),
-                search_add_btn,
+                search_results_col,
             ], spacing=8),
             padding=10,
             border_radius=10,
