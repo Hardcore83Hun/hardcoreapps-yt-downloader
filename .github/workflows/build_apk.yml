@@ -32,7 +32,10 @@ jobs:
       - name: Download Android FFmpeg binary
         run: |
           mkdir -p assets/bin
-          curl -L -o assets/bin/ffmpeg "https://github.com"
+          BASE="https://github.com"
+          USER="eugeneware"
+          FILE="ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          curl -L -o assets/bin/ffmpeg "$BASE/$USER/$FILE"
           chmod +x assets/bin/ffmpeg
 
       - name: Install Flet and dependencies
