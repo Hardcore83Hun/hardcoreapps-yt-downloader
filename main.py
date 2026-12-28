@@ -18,6 +18,10 @@ def main(page: ft.Page):
         stop_event = threading.Event()
         state = {"downloading": False, "idx": 0, "total": 0}
 
+        # Jogosultságkérő az Android tárhelyhez
+        perm_handler = ft.PermissionHandler()
+        page.overlay.append(perm_handler)
+
         url_box = ft.TextField(
             label="Linkek (soronként 1 URL)",
             multiline=True,
@@ -171,7 +175,7 @@ def main(page: ft.Page):
 
             threading.Thread(target=worker, daemon=True).start()
 
-        # --- FORMÁTUM (MP3 AZ ELSŐ!) ÉS MINŐSÉG VÁLASZTÓ ---
+        # --- FORMÁTUM (MP3 AZ ELSŐ, KÜLÖN M4A ÉS MP4!) ÉS MINŐSÉG VÁLASZTÓ ---
         fmt_dropdown = ft.Dropdown(
             label="Formátum",
             value="Csak hang (MP3)",
@@ -259,7 +263,12 @@ def main(page: ft.Page):
 
         def download_worker(links):
             save_dir = dir_field.value.strip() or "/storage/emulated/0/Download/HardcoreApps"
-            os.makedirs(save_dir, exist_ok=True)
+            try:
+                os.makedirs(save_dir, exist_ok=True)
+            except Exception:
+                save_dir = "/storage/emulated/0/Download"
+                os.makedirs(save_dir, exist_ok=True)
+
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
 
             if fmt_dropdown.value == "Videó (MP4)":
@@ -288,6 +297,7 @@ def main(page: ft.Page):
                 "outtmpl": outtmpl,
                 "progress_hooks": [progress_hook],
                 "nocheckcertificate": True,
+                "noplaylist": True,
             }
 
             state["total"] = len(links)
@@ -302,15 +312,16 @@ def main(page: ft.Page):
                     status_text.value = f"[{idx}/{state['total']}] Kapcsolódás..."
                     page.update()
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                        ydl.download([url])
+                        info = ydl.extract_info(url, download=True)
+                        saved_file = ydl.prepare_filename(info)
                     ok += 1
-                status_text.value = f"Kész! Letöltve: {ok}/{state['total']} fájl."
+                status_text.value = f"Kész! Mentve ide: {save_dir}"
                 status_text.color = "#66BB6A"
             except DownloadCancelled:
                 status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
                 status_text.color = "#EF5350"
             except Exception as ex:
-                status_text.value = f"Hiba: {str(ex)[:45]}"
+                status_text.value = f"Hiba: {str(ex)[:55]}"
                 status_text.color = "#EF5350"
             finally:
                 state["downloading"] = False
@@ -325,6 +336,11 @@ def main(page: ft.Page):
                 status_text.color = "#EF5350"
                 page.update()
                 return
+
+            try:
+                perm_handler.request_permission(ft.PermissionType.STORAGE)
+            except Exception:
+                pass
 
             stop_event.clear()
             state["downloading"] = True
@@ -385,6 +401,10 @@ def main(page: ft.Page):
             [
                 ft.Text("Mentési hely beállítása:", weight=ft.FontWeight.BOLD),
                 dir_field,
+                ft.ElevatedButton(
+                    "🔓 Tárhely-engedély kérése",
+                    on_click=lambda e: perm_handler.request_permission(ft.PermissionType.STORAGE),
+                ),
                 ft.Divider(),
                 ft.Text("Megjelenés:", weight=ft.FontWeight.BOLD),
                 theme_switch,
