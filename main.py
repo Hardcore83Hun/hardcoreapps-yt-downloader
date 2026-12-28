@@ -304,6 +304,7 @@ def main(page: ft.Page):
                 "progress_hooks": [progress_hook],
                 "nocheckcertificate": True,
                 "noplaylist": True,
+                "addmetadata": True,
             }
 
             state["total"] = len(links)
