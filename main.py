@@ -75,7 +75,7 @@ def main(page: ft.Page):
                         if entries:
                             vid = entries[0]
                             vid_id = vid.get("id", "")
-                            found_yt_url["url"] = f"https://youtube.com{vid_id}"
+                            found_yt_url["url"] = "https://youtube.com" + vid_id
                             search_result_title.value = vid.get("title", "")[:55]
                             thumb = vid.get("thumbnail", "")
                             if thumb:
@@ -171,24 +171,25 @@ def main(page: ft.Page):
 
             threading.Thread(target=worker, daemon=True).start()
 
+        # --- FORMÁTUM (MP3 AZ ELSŐ!) ÉS MINŐSÉG VÁLASZTÓ ---
         fmt_dropdown = ft.Dropdown(
             label="Formátum",
-            value="Videó (MP4)",
+            value="Csak hang (MP3)",
             options=[
+                ft.dropdown.Option("Csak hang (MP3)"),
+                ft.dropdown.Option("Csak hang (M4A)"),
                 ft.dropdown.Option("Videó (MP4)"),
-                ft.dropdown.Option("Csak hang (M4A/MP3)"),
             ],
             expand=True,
         )
 
         qual_dropdown = ft.Dropdown(
             label="Minőség",
-            value="Legjobb elérhető",
+            value="320 kbps",
             options=[
-                ft.dropdown.Option("Legjobb elérhető"),
-                ft.dropdown.Option("1080p"),
-                ft.dropdown.Option("720p"),
-                ft.dropdown.Option("480p"),
+                ft.dropdown.Option("320 kbps"),
+                ft.dropdown.Option("192 kbps"),
+                ft.dropdown.Option("128 kbps"),
             ],
             expand=True,
         )
@@ -204,10 +205,11 @@ def main(page: ft.Page):
                 qual_dropdown.value = "Legjobb elérhető"
             else:
                 qual_dropdown.options = [
-                    ft.dropdown.Option("Magas minőség"),
-                    ft.dropdown.Option("Közepes minőség"),
+                    ft.dropdown.Option("320 kbps"),
+                    ft.dropdown.Option("192 kbps"),
+                    ft.dropdown.Option("128 kbps"),
                 ]
-                qual_dropdown.value = "Magas minőség"
+                qual_dropdown.value = "320 kbps"
             page.update()
 
         fmt_dropdown.on_change = on_fmt_change
@@ -266,8 +268,20 @@ def main(page: ft.Page):
                 else:
                     h = qual_dropdown.value.replace("p", "")
                     fmt = f"best[height<={h}][ext=mp4]/best[height<={h}]/best"
+            elif fmt_dropdown.value == "Csak hang (M4A)":
+                if qual_dropdown.value == "128 kbps":
+                    fmt = "bestaudio[ext=m4a][abr<=128]/bestaudio[ext=m4a]/bestaudio/best"
+                elif qual_dropdown.value == "192 kbps":
+                    fmt = "bestaudio[ext=m4a][abr<=192]/bestaudio[ext=m4a]/bestaudio/best"
+                else:
+                    fmt = "bestaudio[ext=m4a]/bestaudio/best"
             else:
-                fmt = "bestaudio[ext=m4a]/bestaudio/best"
+                if qual_dropdown.value == "128 kbps":
+                    fmt = "bestaudio[abr<=128]/bestaudio/best"
+                elif qual_dropdown.value == "192 kbps":
+                    fmt = "bestaudio[abr<=192]/bestaudio/best"
+                else:
+                    fmt = "bestaudio/best"
 
             ydl_opts = {
                 "format": fmt,
