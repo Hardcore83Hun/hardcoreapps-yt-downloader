@@ -1,0 +1,10 @@
+[project]
+name = "yt-letolto"
+version = "1.2.4"
+
+[tool.flet.splash]
+color = "#121214"
+dark_color = "#121214"
+image = "assets/splash_android.png"
+dark_image = "assets/splash_dark_android.png"
+android = true
