@@ -5,7 +5,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.4"
+APP_VERSION = "v1.2.5"
 
 class DownloadCancelled(Exception):
     pass
@@ -35,17 +35,17 @@ def main(page: ft.Page):
         page.bgcolor = "#121214"
         page.padding = ft.padding.only(left=16, right=16, top=42, bottom=16)
 
-        # --- AZONNALI BELSŐ SPLASH KÉPERNYŐ A FEKETE KÉP HELYETT ---
+        # --- NAGY (280x280) BELSŐ INDÍTÓKÉPERNYŐ ---
         splash_screen = ft.Container(
             content=ft.Column(
                 [
-                    ft.Image(src="splash_android.png", width=220, height=220, border_radius=24),
-                    ft.ProgressRing(color="#C62828", width=28, height=28),
-                    ft.Text("HardcoreApps betöltése...", size=13, color="#BDBDBD"),
+                    ft.Image(src="icon.png", width=280, height=280, border_radius=36),
+                    ft.ProgressRing(color="#C62828", width=32, height=32),
+                    ft.Text("HardcoreApps betöltése...", size=14, color="#BDBDBD"),
                 ],
                 alignment=ft.MainAxisAlignment.CENTER,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=18,
+                spacing=20,
             ),
             expand=True,
             alignment=ft.alignment.center,
@@ -477,8 +477,7 @@ def main(page: ft.Page):
         btn_tab_dl = ft.ElevatedButton("Letöltés", bgcolor="#C62828", color="#FFFFFF", on_click=show_dl, expand=True)
         btn_tab_set = ft.ElevatedButton("Beállítások", bgcolor="#333338", color="#FFFFFF", on_click=show_set, expand=True)
 
-        # Kicsi késleltetés, hogy a HA logó látszódjon, majd átvált a főképernyőre
-        time.sleep(0.8)
+        time.sleep(1.0)
         page.clean()
         page.add(
             ft.Text("YouTube Videó & Hang Letöltő", size=19, weight=ft.FontWeight.BOLD),
