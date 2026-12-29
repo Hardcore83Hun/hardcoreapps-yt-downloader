@@ -1,12 +1,32 @@
 import os
+import time
+import shutil
 import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.1.0"
+APP_VERSION = "v1.2.4"
 
 class DownloadCancelled(Exception):
     pass
+
+def get_ffmpeg_path():
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bin", "ffmpeg"),
+        os.path.join(os.getcwd(), "assets", "bin", "ffmpeg"),
+    ]
+    target_bin = os.path.join(os.path.expanduser("~"), "ffmpeg")
+    if os.path.exists(target_bin) and os.path.getsize(target_bin) > 1000000:
+        return target_bin
+    for src in candidates:
+        if os.path.exists(src) and os.path.getsize(src) > 1000000:
+            try:
+                shutil.copy2(src, target_bin)
+                os.chmod(target_bin, 0o755)
+                return target_bin
+            except Exception:
+                pass
+    return None
 
 def main(page: ft.Page):
     try:
@@ -14,6 +34,24 @@ def main(page: ft.Page):
         page.theme_mode = ft.ThemeMode.DARK
         page.bgcolor = "#121214"
         page.padding = ft.padding.only(left=16, right=16, top=42, bottom=16)
+
+        # --- AZONNALI BELSŐ SPLASH KÉPERNYŐ A FEKETE KÉP HELYETT ---
+        splash_screen = ft.Container(
+            content=ft.Column(
+                [
+                    ft.Image(src="splash_android.png", width=220, height=220, border_radius=24),
+                    ft.ProgressRing(color="#C62828", width=28, height=28),
+                    ft.Text("HardcoreApps betöltése...", size=13, color="#BDBDBD"),
+                ],
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=18,
+            ),
+            expand=True,
+            alignment=ft.alignment.center,
+        )
+        page.add(splash_screen)
+        page.update()
 
         stop_event = threading.Event()
         state = {"downloading": False, "idx": 0, "total": 0}
@@ -181,7 +219,7 @@ def main(page: ft.Page):
 
             threading.Thread(target=worker, daemon=True).start()
 
-        # --- FORMÁTUM (MP3 AZ ELSŐ, KÜLÖN M4A ÉS MP4!) ÉS MINŐSÉG VÁLASZTÓ ---
+        # --- FORMÁTUM ÉS MINŐSÉG VÁLASZTÓ ---
         fmt_dropdown = ft.Dropdown(
             label="Formátum",
             value="Csak hang (MP3)",
@@ -259,6 +297,9 @@ def main(page: ft.Page):
                     progress_bar.value = pct
                     status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {int(pct * 100)}%"
                     page.update()
+            elif d["status"] == "finished":
+                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás / Címkézés..."
+                page.update()
 
         def stop_download(e):
             if state["downloading"]:
@@ -276,6 +317,8 @@ def main(page: ft.Page):
                 os.makedirs(save_dir, exist_ok=True)
 
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
+            ffmpeg_bin = get_ffmpeg_path()
+            postprocessors = []
 
             if fmt_dropdown.value == "Videó (MP4)":
                 if qual_dropdown.value == "Legjobb elérhető":
@@ -291,12 +334,17 @@ def main(page: ft.Page):
                 else:
                     fmt = "bestaudio[ext=m4a]/bestaudio/best"
             else:
-                if qual_dropdown.value == "128 kbps":
-                    fmt = "bestaudio[abr<=128]/bestaudio/best"
-                elif qual_dropdown.value == "192 kbps":
-                    fmt = "bestaudio[abr<=192]/bestaudio/best"
-                else:
-                    fmt = "bestaudio/best"
+                fmt = "bestaudio/best"
+                kbps = qual_dropdown.value.replace(" kbps", "")
+                if ffmpeg_bin:
+                    postprocessors.append({
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": "mp3",
+                        "preferredquality": kbps,
+                    })
+
+            if ffmpeg_bin:
+                postprocessors.append({"key": "FFmpegMetadata"})
 
             ydl_opts = {
                 "format": fmt,
@@ -304,8 +352,10 @@ def main(page: ft.Page):
                 "progress_hooks": [progress_hook],
                 "nocheckcertificate": True,
                 "noplaylist": True,
-                "addmetadata": True,
+                "postprocessors": postprocessors,
             }
+            if ffmpeg_bin:
+                ydl_opts["ffmpeg_location"] = ffmpeg_bin
 
             state["total"] = len(links)
             ok = 0
@@ -427,6 +477,9 @@ def main(page: ft.Page):
         btn_tab_dl = ft.ElevatedButton("Letöltés", bgcolor="#C62828", color="#FFFFFF", on_click=show_dl, expand=True)
         btn_tab_set = ft.ElevatedButton("Beállítások", bgcolor="#333338", color="#FFFFFF", on_click=show_set, expand=True)
 
+        # Kicsi késleltetés, hogy a HA logó látszódjon, majd átvált a főképernyőre
+        time.sleep(0.8)
+        page.clean()
         page.add(
             ft.Text("YouTube Videó & Hang Letöltő", size=19, weight=ft.FontWeight.BOLD),
             ft.Row([btn_tab_dl, btn_tab_set], spacing=10),
@@ -434,6 +487,7 @@ def main(page: ft.Page):
             ft.Text(f"Created by HardcoreApps • {APP_VERSION}", size=11, italic=True, color="#9E9E9E"),
         )
     except Exception:
+        page.clean()
         page.add(ft.Text("Hiba az indításkor:\n" + traceback.format_exc(), color="#FF5252", size=11))
 
-ft.app(target=main)
+ft.app(target=main, assets_dir="assets")
