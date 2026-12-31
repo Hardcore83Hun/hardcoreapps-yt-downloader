@@ -5,18 +5,24 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.5"
+APP_VERSION = "v1.2.6"
 
 class DownloadCancelled(Exception):
     pass
 
-def get_ffmpeg_path():
+def get_ffmpeg_bin():
     candidates = [
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bin", "ffmpeg"),
         os.path.join(os.getcwd(), "assets", "bin", "ffmpeg"),
+        "/data/user/0/org.hardcoreapps.yt_letolto/files/flet/app/assets/bin/ffmpeg",
     ]
-    target_bin = os.path.join(os.path.expanduser("~"), "ffmpeg")
+    target_dir = os.path.expanduser("~")
+    target_bin = os.path.join(target_dir, "ffmpeg")
     if os.path.exists(target_bin) and os.path.getsize(target_bin) > 1000000:
+        try:
+            os.chmod(target_bin, 0o755)
+        except Exception:
+            pass
         return target_bin
     for src in candidates:
         if os.path.exists(src) and os.path.getsize(src) > 1000000:
@@ -56,6 +62,15 @@ def main(page: ft.Page):
         stop_event = threading.Event()
         state = {"downloading": False, "idx": 0, "total": 0}
 
+        # --- MAPPA TALLÓZÓ (FILE PICKER) ---
+        def on_dir_picked(e: ft.FilePickerResultEvent):
+            if e.path:
+                dir_field.value = e.path
+                page.update()
+
+        dir_picker = ft.FilePicker(on_result=on_dir_picked)
+        page.overlay.append(dir_picker)
+
         url_box = ft.TextField(
             label="Linkek (soronként 1 URL)",
             multiline=True,
@@ -64,7 +79,7 @@ def main(page: ft.Page):
             hint_text="Illeszd be ide a YouTube linkeket...",
         )
 
-        # --- 20 TALÁLATOS ZENEKERESŐ PANEL ---
+        # --- 20 TALÁLATOS ZENEKERESŐ PANEL (SZÜRKE VISSZAJELZŐ GOMBBAL) ---
         search_input = ft.TextField(
             label="Előadó vagy zene címe",
             hint_text="Pl. Amnesys...",
@@ -73,9 +88,14 @@ def main(page: ft.Page):
         search_status = ft.Text("", size=12, color="#90CAF9")
         search_results_col = ft.Column(spacing=8)
 
-        def add_url_from_list(yt_url):
+        def add_url_from_list(yt_url, btn_control):
             current = (url_box.value or "").strip()
-            url_box.value = (current + "\n" + yt_url).strip()
+            if yt_url not in current:
+                url_box.value = (current + "\n" + yt_url).strip()
+            btn_control.text = "✓ Hozzáadva"
+            btn_control.bgcolor = "#55555E"
+            btn_control.color = "#BDBDBD"
+            btn_control.disabled = True
             status_text.value = "Hozzáadva a letöltési listához!"
             status_text.color = "#90CAF9"
             page.update()
@@ -104,15 +124,25 @@ def main(page: ft.Page):
                         entries = res.get("entries", [])
                         if entries:
                             search_status.value = f"{len(entries)} találat (koppints a + gombra):"
+                            existing_urls = url_box.value or ""
                             for item in entries:
                                 vid_id = item.get("id", "")
                                 if not vid_id:
                                     continue
                                 full_url = "https://youtube.com" + "/watch?v=" + vid_id
-                                title = (item.get("title") or "Ismeretlen cím")[:45]
+                                title = (item.get("title") or "Ismeretlen cím")[:42]
                                 dur = item.get("duration") or 0
                                 mins, secs = divmod(int(dur), 60)
                                 dur_str = f"{mins}:{secs:02d}" if dur else ""
+
+                                already_added = full_url in existing_urls
+                                add_btn = ft.ElevatedButton(
+                                    "✓ Hozzáadva" if already_added else "+ Hozzáad",
+                                    bgcolor="#55555E" if already_added else "#C62828",
+                                    color="#BDBDBD" if already_added else "#FFFFFF",
+                                    disabled=already_added,
+                                )
+                                add_btn.on_click = lambda ev, u=full_url, b=add_btn: add_url_from_list(u, b)
 
                                 row = ft.Container(
                                     content=ft.Row([
@@ -120,12 +150,7 @@ def main(page: ft.Page):
                                             ft.Text(title, size=12, weight=ft.FontWeight.BOLD),
                                             ft.Text(dur_str, size=10, color="#BDBDBD"),
                                         ], spacing=2, expand=True),
-                                        ft.ElevatedButton(
-                                            "+ Hozzáad",
-                                            bgcolor="#C62828",
-                                            color="#FFFFFF",
-                                            on_click=lambda ev, u=full_url: add_url_from_list(u),
-                                        ),
+                                        add_btn,
                                     ], spacing=8),
                                     padding=6,
                                     border_radius=6,
@@ -265,6 +290,14 @@ def main(page: ft.Page):
         dir_field = ft.TextField(
             label="Mentési mappa útvonala",
             value="/storage/emulated/0/Download/HardcoreApps",
+            expand=True,
+        )
+
+        browse_dir_btn = ft.ElevatedButton(
+            "📂 Tallózás",
+            bgcolor="#1565C0",
+            color="#FFFFFF",
+            on_click=lambda e: dir_picker.get_directory_path(dialog_title="Válassz mentési mappát"),
         )
 
         progress_bar = ft.ProgressBar(value=0, color="#E53935")
@@ -298,7 +331,7 @@ def main(page: ft.Page):
                     status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {int(pct * 100)}%"
                     page.update()
             elif d["status"] == "finished":
-                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás / Címkézés..."
+                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás MP3-ra..."
                 page.update()
 
         def stop_download(e):
@@ -317,7 +350,7 @@ def main(page: ft.Page):
                 os.makedirs(save_dir, exist_ok=True)
 
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
-            ffmpeg_bin = get_ffmpeg_path()
+            ffmpeg_bin = get_ffmpeg_bin()
             postprocessors = []
 
             if fmt_dropdown.value == "Videó (MP4)":
@@ -334,16 +367,22 @@ def main(page: ft.Page):
                 else:
                     fmt = "bestaudio[ext=m4a]/bestaudio/best"
             else:
+                # MP3 KIVÁLASZTVA
+                if not ffmpeg_bin:
+                    status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
+                    status_text.color = "#EF5350"
+                    state["downloading"] = False
+                    play_btn.disabled = False
+                    stop_btn.disabled = True
+                    page.update()
+                    return
                 fmt = "bestaudio/best"
                 kbps = qual_dropdown.value.replace(" kbps", "")
-                if ffmpeg_bin:
-                    postprocessors.append({
-                        "key": "FFmpegExtractAudio",
-                        "preferredcodec": "mp3",
-                        "preferredquality": kbps,
-                    })
-
-            if ffmpeg_bin:
+                postprocessors.append({
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": kbps,
+                })
                 postprocessors.append({"key": "FFmpegMetadata"})
 
             ydl_opts = {
@@ -355,7 +394,7 @@ def main(page: ft.Page):
                 "postprocessors": postprocessors,
             }
             if ffmpeg_bin:
-                ydl_opts["ffmpeg_location"] = ffmpeg_bin
+                ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
 
             state["total"] = len(links)
             ok = 0
@@ -377,7 +416,7 @@ def main(page: ft.Page):
                 status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
                 status_text.color = "#EF5350"
             except Exception as ex:
-                status_text.value = f"Hiba: {str(ex)[:55]}"
+                status_text.value = f"Hiba: {str(ex)[:60]}"
                 status_text.color = "#EF5350"
             finally:
                 state["downloading"] = False
@@ -451,7 +490,7 @@ def main(page: ft.Page):
         settings_view = ft.Column(
             [
                 ft.Text("Mentési hely beállítása:", weight=ft.FontWeight.BOLD),
-                dir_field,
+                ft.Row([dir_field, browse_dir_btn], spacing=8),
                 ft.Divider(),
                 ft.Text("Megjelenés:", weight=ft.FontWeight.BOLD),
                 theme_switch,
