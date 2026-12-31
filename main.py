@@ -7,7 +7,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.5.2"
+APP_VERSION = "v1.5.3"
 
 class DownloadCancelled(Exception):
     pass
