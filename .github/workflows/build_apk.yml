@@ -37,22 +37,22 @@ jobs:
       - name: Prepare HA Icon, Splash and Android FFmpeg
         run: |
           python prepare_icon.py
-          mkdir -p assets/bin
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
           BASE="https://github.com"
-          USER="eugeneware"
-          FILE="ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          curl -L -o assets/bin/ffmpeg "$BASE/$USER/$FILE"
-          chmod +x assets/bin/ffmpeg
+          REPO="Kagami/ffmpeg.js"
+          # Statikus ARM64 Android FFmpeg letöltése és elhelyezése natív könyvtárként
+          curl -L -o android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "https://github.com""/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
       - name: Build Signed Android APK
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.2.7" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.2.8" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HardcoreApps_YT_Downloader_v1.2.7_APK
+          name: HardcoreApps_YT_Downloader_v1.2.8_APK
           path: build/apk/*.apk
