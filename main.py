@@ -5,34 +5,45 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.6"
+APP_VERSION = "v1.2.7"
 
 class DownloadCancelled(Exception):
     pass
 
-def get_ffmpeg_bin():
-    candidates = [
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bin", "ffmpeg"),
-        os.path.join(os.getcwd(), "assets", "bin", "ffmpeg"),
-        "/data/user/0/org.hardcoreapps.yt_letolto/files/flet/app/assets/bin/ffmpeg",
+def find_ffmpeg_bin():
+    # Megkeresi az FFmpeg binárist az összes lehetséges Android útvonalon
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    search_roots = [
+        app_dir,
+        os.path.dirname(app_dir),
+        os.getcwd(),
+        "/data/user/0/org.hardcoreapps.yt_letolto/files",
+        "/data/data/org.hardcoreapps.yt_letolto/files",
     ]
-    target_dir = os.path.expanduser("~")
-    target_bin = os.path.join(target_dir, "ffmpeg")
-    if os.path.exists(target_bin) and os.path.getsize(target_bin) > 1000000:
-        try:
-            os.chmod(target_bin, 0o755)
-        except Exception:
-            pass
+    found_src = None
+    for root in search_roots:
+        if not os.path.exists(root):
+            continue
+        for dirpath, _, filenames in os.walk(root):
+            if "ffmpeg" in filenames:
+                cand = os.path.join(dirpath, "ffmpeg")
+                if os.path.getsize(cand) > 1000000:
+                    found_src = cand
+                    break
+        if found_src:
+            break
+
+    if not found_src:
+        return None
+
+    target_bin = os.path.join(os.path.expanduser("~"), "ffmpeg")
+    try:
+        if not os.path.exists(target_bin) or os.path.getsize(target_bin) < 1000000:
+            shutil.copy2(found_src, target_bin)
+        os.chmod(target_bin, 0o755)
         return target_bin
-    for src in candidates:
-        if os.path.exists(src) and os.path.getsize(src) > 1000000:
-            try:
-                shutil.copy2(src, target_bin)
-                os.chmod(target_bin, 0o755)
-                return target_bin
-            except Exception:
-                pass
-    return None
+    except Exception:
+        return found_src
 
 def main(page: ft.Page):
     try:
@@ -79,7 +90,7 @@ def main(page: ft.Page):
             hint_text="Illeszd be ide a YouTube linkeket...",
         )
 
-        # --- 20 TALÁLATOS ZENEKERESŐ PANEL (SZÜRKE VISSZAJELZŐ GOMBBAL) ---
+        # --- 10 TALÁLATOS ZENEKERESŐ PANEL (VISSZAVONHATÓ SZÜRKE GOMBBAL) ---
         search_input = ft.TextField(
             label="Előadó vagy zene címe",
             hint_text="Pl. Amnesys...",
@@ -88,16 +99,26 @@ def main(page: ft.Page):
         search_status = ft.Text("", size=12, color="#90CAF9")
         search_results_col = ft.Column(spacing=8)
 
-        def add_url_from_list(yt_url, btn_control):
-            current = (url_box.value or "").strip()
-            if yt_url not in current:
-                url_box.value = (current + "\n" + yt_url).strip()
-            btn_control.text = "✓ Hozzáadva"
-            btn_control.bgcolor = "#55555E"
-            btn_control.color = "#BDBDBD"
-            btn_control.disabled = True
-            status_text.value = "Hozzáadva a letöltési listához!"
-            status_text.color = "#90CAF9"
+        def toggle_url_from_list(yt_url, btn_control):
+            lines = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
+            if yt_url in lines:
+                # Ha már benne volt -> töröljük (visszavonás!) és visszaállítjuk pirosra
+                lines = [l for l in lines if l != yt_url]
+                url_box.value = "\n".join(lines)
+                btn_control.text = "+ Hozzáad"
+                btn_control.bgcolor = "#C62828"
+                btn_control.color = "#FFFFFF"
+                status_text.value = "Eltávolítva a listából."
+                status_text.color = "#BDBDBD"
+            else:
+                # Ha még nincs benne -> hozzáadjuk és szürkére állítjuk
+                lines.append(yt_url)
+                url_box.value = "\n".join(lines)
+                btn_control.text = "✓ Hozzáadva"
+                btn_control.bgcolor = "#55555E"
+                btn_control.color = "#E0E0E0"
+                status_text.value = "Hozzáadva! (Újra kattintva visszavonható)"
+                status_text.color = "#90CAF9"
             page.update()
 
         def run_yt_search(e):
@@ -108,7 +129,7 @@ def main(page: ft.Page):
                 return
             search_btn_go.disabled = True
             search_results_col.controls.clear()
-            search_status.value = "🔍 20 találat keresése a YouTube-on..."
+            search_status.value = "🔍 10 találat keresése a YouTube-on..."
             page.update()
 
             def worker():
@@ -120,11 +141,11 @@ def main(page: ft.Page):
                         "nocheckcertificate": True,
                     }
                     with yt_dlp.YoutubeDL(ydl_search_opts) as ydl:
-                        res = ydl.extract_info(f"ytsearch20:{q}", download=False)
+                        res = ydl.extract_info(f"ytsearch10:{q}", download=False)
                         entries = res.get("entries", [])
                         if entries:
-                            search_status.value = f"{len(entries)} találat (koppints a + gombra):"
-                            existing_urls = url_box.value or ""
+                            search_status.value = f"{len(entries)} találat (újra kattintva visszavonható):"
+                            existing_urls = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
                             for item in entries:
                                 vid_id = item.get("id", "")
                                 if not vid_id:
@@ -139,10 +160,9 @@ def main(page: ft.Page):
                                 add_btn = ft.ElevatedButton(
                                     "✓ Hozzáadva" if already_added else "+ Hozzáad",
                                     bgcolor="#55555E" if already_added else "#C62828",
-                                    color="#BDBDBD" if already_added else "#FFFFFF",
-                                    disabled=already_added,
+                                    color="#E0E0E0" if already_added else "#FFFFFF",
                                 )
-                                add_btn.on_click = lambda ev, u=full_url, b=add_btn: add_url_from_list(u, b)
+                                add_btn.on_click = lambda ev, u=full_url, b=add_btn: toggle_url_from_list(u, b)
 
                                 row = ft.Container(
                                     content=ft.Row([
@@ -350,7 +370,7 @@ def main(page: ft.Page):
                 os.makedirs(save_dir, exist_ok=True)
 
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
-            ffmpeg_bin = get_ffmpeg_bin()
+            ffmpeg_bin = find_ffmpeg_bin()
             postprocessors = []
 
             if fmt_dropdown.value == "Videó (MP4)":
@@ -367,7 +387,6 @@ def main(page: ft.Page):
                 else:
                     fmt = "bestaudio[ext=m4a]/bestaudio/best"
             else:
-                # MP3 KIVÁLASZTVA
                 if not ffmpeg_bin:
                     status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
                     status_text.color = "#EF5350"
@@ -394,7 +413,7 @@ def main(page: ft.Page):
                 "postprocessors": postprocessors,
             }
             if ffmpeg_bin:
-                ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
+                ydl_opts["ffmpeg_location"] = ffmpeg_bin
 
             state["total"] = len(links)
             ok = 0
