@@ -6,7 +6,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.9"
+APP_VERSION = "v1.3.0"
 
 class DownloadCancelled(Exception):
     pass
@@ -243,7 +243,6 @@ def main(page: ft.Page):
                         "quiet": True,
                         "noplaylist": True,
                         "nocheckcertificate": True,
-                        "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
                     }
                     with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                         info = ydl.extract_info(target_url, download=False)
@@ -353,7 +352,7 @@ def main(page: ft.Page):
                     status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {int(pct * 100)}%"
                     page.update()
             elif d["status"] == "finished":
-                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás MP3-ra..."
+                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás..."
                 page.update()
 
         def stop_download(e):
@@ -377,17 +376,18 @@ def main(page: ft.Page):
 
             if fmt_dropdown.value == "Videó (MP4)":
                 if qual_dropdown.value == "Legjobb elérhető":
-                    fmt = "best[ext=mp4]/best"
+                    fmt = "bestvideo*+bestaudio/best" if ffmpeg_bin else "best"
                 else:
                     h = qual_dropdown.value.replace("p", "")
-                    fmt = f"best[height<={h}][ext=mp4]/best[height<={h}]/best"
+                    fmt = f"bestvideo*[height<={h}]+bestaudio/best[height<={h}]/best" if ffmpeg_bin else f"best[height<={h}]/best"
             elif fmt_dropdown.value == "Csak hang (M4A)":
-                if qual_dropdown.value == "128 kbps":
-                    fmt = "bestaudio[ext=m4a][abr<=128]/bestaudio[ext=m4a]/bestaudio/best"
-                elif qual_dropdown.value == "192 kbps":
-                    fmt = "bestaudio[ext=m4a][abr<=192]/bestaudio[ext=m4a]/bestaudio/best"
-                else:
-                    fmt = "bestaudio[ext=m4a]/bestaudio/best"
+                fmt = "bestaudio*/best"
+                if ffmpeg_bin:
+                    postprocessors.append({
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": "m4a",
+                    })
+                    postprocessors.append({"key": "FFmpegMetadata"})
             else:
                 if not ffmpeg_bin:
                     status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
@@ -397,7 +397,7 @@ def main(page: ft.Page):
                     stop_btn.disabled = True
                     page.update()
                     return
-                fmt = "bestaudio/best"
+                fmt = "bestaudio*/best"
                 kbps = qual_dropdown.value.replace(" kbps", "")
                 postprocessors.append({
                     "key": "FFmpegExtractAudio",
@@ -413,11 +413,9 @@ def main(page: ft.Page):
                 "nocheckcertificate": True,
                 "noplaylist": True,
                 "postprocessors": postprocessors,
-                "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
-                "http_headers": {
-                    "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-                },
             }
+            if fmt_dropdown.value == "Videó (MP4)" and ffmpeg_bin:
+                ydl_opts["merge_output_format"] = "mp4"
             if ffmpeg_bin:
                 ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
 
