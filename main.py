@@ -7,7 +7,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.5.1"
+APP_VERSION = "v1.5.2"
 
 class DownloadCancelled(Exception):
     pass
@@ -23,21 +23,25 @@ def setup_ffmpeg_tools():
     try:
         bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
         os.makedirs(bin_dir, exist_ok=True)
-        dst_ff = os.path.join(bin_dir, "ffmpeg")
         with open("/proc/self/maps", "r") as f:
             for line in f:
                 if "/lib/arm64/" in line and "org.hardcoreapps" in line:
                     lib_dir = line.split()[-1].rsplit("/", 1)[0]
                     ff_path = os.path.join(lib_dir, "libffmpeg.so")
+                    fp_path = os.path.join(lib_dir, "libffprobe.so")
                     if os.path.exists(ff_path):
-                        if os.path.islink(dst_ff) or os.path.exists(dst_ff):
-                            os.remove(dst_ff)
-                        os.symlink(ff_path, dst_ff)
+                        for name, src in [("ffmpeg", ff_path), ("ffprobe", fp_path)]:
+                            if os.path.exists(src):
+                                dst = os.path.join(bin_dir, name)
+                                if os.path.islink(dst) or os.path.exists(dst):
+                                    os.remove(dst)
+                                os.symlink(src, dst)
                         os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
                         return bin_dir
     except Exception:
         pass
     return None
+S
 
 
 
