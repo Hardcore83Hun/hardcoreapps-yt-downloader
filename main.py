@@ -6,41 +6,56 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.3.2"
+APP_VERSION = "v1.3.3"
 
 class DownloadCancelled(Exception):
     pass
 
-def find_ffmpeg_bin():
-    native_patterns = [
-        "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffmpeg.so",
-        "/data/app/*/*/lib/arm64/libffmpeg.so",
-        "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
-        "/data/data/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
-    ]
-    for pat in native_patterns:
-        matches = glob.glob(pat)
-        for m in matches:
-            if os.path.exists(m) and os.path.getsize(m) > 1000000:
-                link_path = os.path.join(os.path.expanduser("~"), "ffmpeg")
-                try:
-                    if os.path.lexists(link_path):
-                        os.remove(link_path)
-                    os.symlink(m, link_path)
-                    return link_path
-                except Exception:
-                    return m
+def setup_ffmpeg_tools():
+    bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
+    os.makedirs(bin_dir, exist_ok=True)
 
-    app_dir = os.path.dirname(os.path.abspath(__file__))
-    for root in [app_dir, os.path.dirname(app_dir), os.getcwd()]:
-        if not os.path.exists(root):
-            continue
-        for dirpath, _, filenames in os.walk(root):
-            for fname in ["ffmpeg", "libffmpeg.so"]:
-                if fname in filenames:
-                    cand = os.path.join(dirpath, fname)
-                    if os.path.getsize(cand) > 1000000:
-                        return cand
+    tools = {
+        "ffmpeg": [
+            "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffmpeg.so",
+            "/data/app/*/*/lib/arm64/libffmpeg.so",
+            "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
+            "/data/data/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
+        ],
+        "ffprobe": [
+            "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffprobe.so",
+            "/data/app/*/*/lib/arm64/libffprobe.so",
+            "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffprobe.so",
+            "/data/data/org.hardcoreapps.yt_letolto/lib/libffprobe.so",
+        ],
+    }
+
+    found_ffmpeg = None
+    for tool_name, patterns in tools.items():
+        target = os.path.join(bin_dir, tool_name)
+        for pat in patterns:
+            matches = glob.glob(pat)
+            for m in matches:
+                if os.path.exists(m) and os.path.getsize(m) > 500000:
+                    try:
+                        if os.path.lexists(target):
+                            os.remove(target)
+                        os.symlink(m, target)
+                    except Exception:
+                        try:
+                            shutil.copy2(m, target)
+                            os.chmod(target, 0o755)
+                        except Exception:
+                            target = m
+                    if tool_name == "ffmpeg":
+                        found_ffmpeg = target
+                    break
+            if tool_name == "ffmpeg" and found_ffmpeg:
+                break
+
+    if found_ffmpeg:
+        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+        return bin_dir
     return None
 
 def main(page: ft.Page):
@@ -370,25 +385,25 @@ def main(page: ft.Page):
                 os.makedirs(save_dir, exist_ok=True)
 
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
-            ffmpeg_bin = find_ffmpeg_bin()
+            ffmpeg_dir = setup_ffmpeg_tools()
             postprocessors = []
 
             if fmt_dropdown.value == "Videó (MP4)":
                 if qual_dropdown.value == "Legjobb elérhető":
-                    fmt = "bestvideo*+bestaudio/best" if ffmpeg_bin else "best"
+                    fmt = "bestvideo*+bestaudio/best" if ffmpeg_dir else "best"
                 else:
                     h = qual_dropdown.value.replace("p", "")
-                    fmt = f"bestvideo*[height<={h}]+bestaudio/best[height<={h}]/best" if ffmpeg_bin else f"best[height<={h}]/best"
+                    fmt = f"bestvideo*[height<={h}]+bestaudio/best[height<={h}]/best" if ffmpeg_dir else f"best[height<={h}]/best"
             elif fmt_dropdown.value == "Csak hang (M4A)":
                 fmt = "bestaudio*/best"
-                if ffmpeg_bin:
+                if ffmpeg_dir:
                     postprocessors.append({
                         "key": "FFmpegExtractAudio",
                         "preferredcodec": "m4a",
                     })
                     postprocessors.append({"key": "FFmpegMetadata"})
             else:
-                if not ffmpeg_bin:
+                if not ffmpeg_dir:
                     status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
                     status_text.color = "#EF5350"
                     state["downloading"] = False
@@ -415,10 +430,10 @@ def main(page: ft.Page):
                 "retries": 5,
                 "fragment_retries": 5,
             }
-            if fmt_dropdown.value == "Videó (MP4)" and ffmpeg_bin:
+            if fmt_dropdown.value == "Videó (MP4)" and ffmpeg_dir:
                 ydl_opts["merge_output_format"] = "mp4"
-            if ffmpeg_bin:
-                ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
+            if ffmpeg_dir:
+                ydl_opts["ffmpeg_location"] = ffmpeg_dir
 
             state["total"] = len(links)
             ok = 0
