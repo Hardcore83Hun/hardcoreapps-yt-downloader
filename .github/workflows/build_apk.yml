@@ -34,25 +34,25 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Prepare HA Icon, Splash and Android FFmpeg
+      - name: Prepare HA Icon, Splash and Android FFmpeg + FFprobe
         run: |
           python prepare_icon.py
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           BASE="https://github.com"
-          REPO="Kagami/ffmpeg.js"
-          # Statikus ARM64 Android FFmpeg letöltése és elhelyezése natív könyvtárként
-          curl -L -o android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "https://github.com""/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+          USER="eugeneware"
+          curl -L -o android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          curl -L -o android/app/src/main/jniLibs/arm64-v8a/libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
+          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so android/app/src/main/jniLibs/arm64-v8a/libffprobe.so
 
       - name: Build Signed Android APK
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.2.8" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.3.3" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HardcoreApps_YT_Downloader_v1.2.8_APK
+          name: HardcoreApps_YT_Downloader_v1.3.3_APK
           path: build/apk/*.apk
