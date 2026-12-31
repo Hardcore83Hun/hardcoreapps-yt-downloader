@@ -7,7 +7,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.4.6"
+APP_VERSION = "v1.4.8"
 
 class DownloadCancelled(Exception):
     pass
@@ -20,15 +20,30 @@ def normalize_yt_url(url):
     return url
 
 def setup_ffmpeg_tools():
-    try:
-        import imageio_ffmpeg
-        exe = imageio_ffmpeg.get_ffmpeg_exe()
-        if exe and os.path.exists(exe):
-            os.environ["PATH"] = os.path.dirname(exe) + os.pathsep + os.environ.get("PATH", "")
-            return exe
-    except Exception:
-        pass
+    import glob
+    bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    dst_ffmpeg = os.path.join(bin_dir, "ffmpeg")
+
+    patterns = [
+        "/data/app/**/org.hardcoreapps*/lib/arm64/libffmpeg.so",
+        "/data/app/*org.hardcoreapps*/lib/arm64/libffmpeg.so",
+        "/data/data/org.hardcoreapps*/lib/libffmpeg.so",
+    ]
+    for pat in patterns:
+        for found in glob.glob(pat, recursive=True):
+            if os.path.exists(found):
+                try:
+                    if os.path.islink(dst_ffmpeg) or os.path.exists(dst_ffmpeg):
+                        os.remove(dst_ffmpeg)
+                    os.symlink(found, dst_ffmpeg)
+                    os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+                    return bin_dir
+                except Exception:
+                    os.environ["PATH"] = os.path.dirname(found) + os.pathsep + os.environ.get("PATH", "")
+                    return found
     return None
+
 
 
 
