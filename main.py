@@ -6,7 +6,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.3.0"
+APP_VERSION = "v1.3.1"
 
 class DownloadCancelled(Exception):
     pass
@@ -243,6 +243,7 @@ def main(page: ft.Page):
                         "quiet": True,
                         "noplaylist": True,
                         "nocheckcertificate": True,
+                        "extractor_args": {"youtube": {"player_client": ["tv", "mweb", "ios", "android"]}},
                     }
                     with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                         info = ydl.extract_info(target_url, download=False)
@@ -413,6 +414,9 @@ def main(page: ft.Page):
                 "nocheckcertificate": True,
                 "noplaylist": True,
                 "postprocessors": postprocessors,
+                "extractor_args": {"youtube": {"player_client": ["tv", "mweb", "ios", "android"]}},
+                "retries": 5,
+                "fragment_retries": 5,
             }
             if fmt_dropdown.value == "Videó (MP4)" and ffmpeg_bin:
                 ydl_opts["merge_output_format"] = "mp4"
