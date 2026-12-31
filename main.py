@@ -6,7 +6,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.4.0"
+APP_VERSION = "v1.4.1"
 
 class DownloadCancelled(Exception):
     pass
@@ -95,25 +95,27 @@ def main(page: ft.Page):
         search_status = ft.Text("", size=12, color="#90CAF9")
         search_results_col = ft.Column(spacing=8)
 
-        def toggle_url_from_list(yt_url, btn_control):
-            lines = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
-            if yt_url in lines:
-                lines = [l for l in lines if l != yt_url]
-                url_box.value = "\n".join(lines)
-                btn_control.text = "+ Hozzáad"
-                btn_control.bgcolor = "#C62828"
-                btn_control.color = "#FFFFFF"
-                status_text.value = "Eltávolítva a listából."
-                status_text.color = "#BDBDBD"
-            else:
-                lines.append(yt_url)
-                url_box.value = "\n".join(lines)
-                btn_control.text = "✓ Hozzáadva"
-                btn_control.bgcolor = "#55555E"
-                btn_control.color = "#E0E0E0"
-                status_text.value = "Hozzáadva! (Újra kattintva visszavonható)"
-                status_text.color = "#90CAF9"
-            page.update()
+        def create_add_button(video_link, added_flag):
+            txt = ft.Text("✓ Hozzáadva" if added_flag else "+ Hozzáad", size=12, color="#FFFFFF", weight=ft.FontWeight.BOLD)
+            box = ft.Container(content=txt, bgcolor="#55555E" if added_flag else "#C62828", padding=8, border_radius=6)
+
+            def handle_click(event):
+                current = [x.strip() for x in (url_box.value or "").splitlines() if x.strip()]
+                is_new = video_link not in current
+                if is_new:
+                    current.append(video_link)
+                    txt.value, box.bgcolor = "✓ Hozzáadva", "#55555E"
+                    status_text.value, status_text.color = "Hozzáadva! (Újra kattintva visszavonható)", "#90CAF9"
+                else:
+                    current = [x for x in current if x != video_link]
+                    txt.value, box.bgcolor = "+ Hozzáad", "#C62828"
+                    status_text.value, status_text.color = "Eltávolítva a listából.", "#BDBDBD"
+                url_box.value = "\n".join(current)
+                page.update()
+
+            box.on_click = handle_click
+            return box
+
 
         def run_yt_search(e):
             q = (search_input.value or "").strip()
@@ -153,12 +155,8 @@ def main(page: ft.Page):
                                 dur_str = f"{mins}:{secs:02d}" if dur else ""
 
                                 already_added = full_url in existing_urls
-                                add_btn = ft.ElevatedButton(
-                                    "✓ Hozzáadva" if already_added else "+ Hozzáad",
-                                    bgcolor="#55555E" if already_added else "#C62828",
-                                    color="#E0E0E0" if already_added else "#FFFFFF",
-                                )
-                                add_btn.on_click = lambda ev, u=full_url, b=add_btn: toggle_url_from_list(u, b)
+                                add_btn = create_add_button(full_url, already_added)
+
 
                                 row = ft.Container(
                                     content=ft.Row([
