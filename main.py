@@ -6,13 +6,12 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.8"
+APP_VERSION = "v1.2.9"
 
 class DownloadCancelled(Exception):
     pass
 
 def find_ffmpeg_bin():
-    # 1. Keresés az Android natív könyvtármappájában (libffmpeg.so)
     native_patterns = [
         "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffmpeg.so",
         "/data/app/*/*/lib/arm64/libffmpeg.so",
@@ -23,7 +22,6 @@ def find_ffmpeg_bin():
         matches = glob.glob(pat)
         for m in matches:
             if os.path.exists(m) and os.path.getsize(m) > 1000000:
-                # Létrehozunk egy 'ffmpeg' szimbolikus linket a home mappában, mert a yt-dlp 'ffmpeg' nevet keres!
                 link_path = os.path.join(os.path.expanduser("~"), "ffmpeg")
                 try:
                     if os.path.lexists(link_path):
@@ -33,7 +31,6 @@ def find_ffmpeg_bin():
                 except Exception:
                     return m
 
-    # 2. Tartalék keresés az alkalmazás mappáiban
     app_dir = os.path.dirname(os.path.abspath(__file__))
     for root in [app_dir, os.path.dirname(app_dir), os.getcwd()]:
         if not os.path.exists(root):
@@ -242,7 +239,13 @@ def main(page: ft.Page):
             def worker():
                 try:
                     import yt_dlp
-                    with yt_dlp.YoutubeDL({"quiet": True, "noplaylist": True, "nocheckcertificate": True}) as ydl:
+                    ydl_info_opts = {
+                        "quiet": True,
+                        "noplaylist": True,
+                        "nocheckcertificate": True,
+                        "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
+                    }
+                    with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                         info = ydl.extract_info(target_url, download=False)
                         title = info.get("title", "Ismeretlen cím")
                         dur = info.get("duration", 0) or 0
@@ -410,6 +413,10 @@ def main(page: ft.Page):
                 "nocheckcertificate": True,
                 "noplaylist": True,
                 "postprocessors": postprocessors,
+                "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
+                "http_headers": {
+                    "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                },
             }
             if ffmpeg_bin:
                 ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
@@ -434,7 +441,7 @@ def main(page: ft.Page):
                 status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
                 status_text.color = "#EF5350"
             except Exception as ex:
-                status_text.value = f"Hiba: {str(ex)[:60]}"
+                status_text.value = f"Hiba: {str(ex)[:65]}"
                 status_text.color = "#EF5350"
             finally:
                 state["downloading"] = False
