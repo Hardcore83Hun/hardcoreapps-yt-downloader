@@ -20,28 +20,33 @@ def normalize_yt_url(url):
     return url
 
 def setup_ffmpeg_tools():
+    import zipfile
     try:
         bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
         os.makedirs(bin_dir, exist_ok=True)
+        apk_path = None
         with open("/proc/self/maps", "r") as f:
             for line in f:
-                if "/lib/arm64/" in line and "org.hardcoreapps" in line:
-                    lib_dir = line.split()[-1].rsplit("/", 1)[0]
-                    ff_path = os.path.join(lib_dir, "libffmpeg.so")
-                    fp_path = os.path.join(lib_dir, "libffprobe.so")
-                    if os.path.exists(ff_path):
-                        for name, src in [("ffmpeg", ff_path), ("ffprobe", fp_path)]:
-                            if os.path.exists(src):
-                                dst = os.path.join(bin_dir, name)
-                                if os.path.islink(dst) or os.path.exists(dst):
-                                    os.remove(dst)
-                                os.symlink(src, dst)
-                        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-                        return bin_dir
+                if ".apk" in line and "org.hardcoreapps" in line:
+                    apk_path = line.split()[-1]
+                    break
+        if apk_path and os.path.exists(apk_path):
+            with zipfile.ZipFile(apk_path, "r") as zf:
+                for tool in ["ffmpeg", "ffprobe"]:
+                    arc = f"lib/arm64-v8a/lib{tool}.so"
+                    dst = os.path.join(bin_dir, tool)
+                    if arc in zf.namelist():
+                        with open(dst, "wb") as out_f:
+                            out_f.write(zf.read(arc))
+                        os.chmod(dst, 0o755)
+        if os.path.exists(os.path.join(bin_dir, "ffmpeg")):
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+            return bin_dir
     except Exception:
         pass
     return None
 
+       
 
 
 
