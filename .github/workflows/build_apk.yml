@@ -34,34 +34,30 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Prepare HA Icon, Splash and Inject Slim Android Native FFmpeg
+      - name: Prepare HA Icon and Splash
         run: |
           python prepare_icon.py
-          sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
-          BASE="https://github.com"
-          USER="eugeneware"
-          curl -L -o libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          curl -L -o libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
-          aarch64-linux-gnu-strip --strip-all libffmpeg.so libffprobe.so || true
-          chmod 755 libffmpeg.so libffprobe.so
-          FLET_SITE=$(python -c "import flet, os; print(os.path.dirname(flet.__file__))")
-          find "$FLET_SITE" -path "*/android/app/src/main" -type d | while read d; do
-            mkdir -p "$d/jniLibs/arm64-v8a"
-            cp libffmpeg.so "$d/jniLibs/arm64-v8a/libffmpeg.so"
-            cp libffprobe.so "$d/jniLibs/arm64-v8a/libffprobe.so"
-          done
-          rm -f libffmpeg.so libffprobe.so
 
-      - name: Build Signed Android APK
+      - name: Build Signed Android APK with Native FFmpeg
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.3" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.5.3.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.4" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
+          sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
+          BASE="https://github.com"
+          USER="eugeneware"
+          mkdir -p build/flutter/android/app/src/main/jniLibs/arm64-v8a
+          curl -L -o build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          curl -L -o build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
+          aarch64-linux-gnu-strip --strip-all build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so || true
+          chmod 755 build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so
+          sed -i 's/<application/<application android:extractNativeLibs="true"/g' build/flutter/android/app/src/main/AndroidManifest.xml
+          (cd build/flutter && flutter build apk --release --build-number=154 --build-name=1.5.4)
+          cp build/flutter/build/app/outputs/flutter-apk/app-release.apk build/apk/YT_Letolto_v1.5.4.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.5.3_APK
-          path: build/apk/YT_Letolto_v1.5.3.apk
+          name: YT_Letolto_v1.5.4_APK
+          path: build/apk/YT_Letolto_v1.5.4.apk
