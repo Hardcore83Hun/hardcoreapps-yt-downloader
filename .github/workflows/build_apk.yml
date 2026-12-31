@@ -38,7 +38,9 @@ jobs:
         run: |
           python prepare_icon.py
           sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
-          curl -L -o libffmpeg.so "https://github.com"
+          BASE="https://github.com"
+          USER="eugeneware"
+          curl -L -o libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
           aarch64-linux-gnu-strip --strip-all libffmpeg.so || true
           chmod 755 libffmpeg.so
           FLET_SITE=$(python -c "import flet, os; print(os.path.dirname(flet.__file__))")
@@ -55,11 +57,11 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.7" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.7.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.8" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.8.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.4.7_APK
-          path: build/apk/YT_Letolto_v1.4.7.apk
+          name: YT_Letolto_v1.4.8_APK
+          path: build/apk/YT_Letolto_v1.4.8.apk
