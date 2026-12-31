@@ -1,49 +1,50 @@
 import os
+import glob
 import time
 import shutil
 import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.2.7"
+APP_VERSION = "v1.2.8"
 
 class DownloadCancelled(Exception):
     pass
 
 def find_ffmpeg_bin():
-    # Megkeresi az FFmpeg binárist az összes lehetséges Android útvonalon
-    app_dir = os.path.dirname(os.path.abspath(__file__))
-    search_roots = [
-        app_dir,
-        os.path.dirname(app_dir),
-        os.getcwd(),
-        "/data/user/0/org.hardcoreapps.yt_letolto/files",
-        "/data/data/org.hardcoreapps.yt_letolto/files",
+    # 1. Keresés az Android natív könyvtármappájában (libffmpeg.so)
+    native_patterns = [
+        "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffmpeg.so",
+        "/data/app/*/*/lib/arm64/libffmpeg.so",
+        "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
+        "/data/data/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
     ]
-    found_src = None
-    for root in search_roots:
+    for pat in native_patterns:
+        matches = glob.glob(pat)
+        for m in matches:
+            if os.path.exists(m) and os.path.getsize(m) > 1000000:
+                # Létrehozunk egy 'ffmpeg' szimbolikus linket a home mappában, mert a yt-dlp 'ffmpeg' nevet keres!
+                link_path = os.path.join(os.path.expanduser("~"), "ffmpeg")
+                try:
+                    if os.path.lexists(link_path):
+                        os.remove(link_path)
+                    os.symlink(m, link_path)
+                    return link_path
+                except Exception:
+                    return m
+
+    # 2. Tartalék keresés az alkalmazás mappáiban
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    for root in [app_dir, os.path.dirname(app_dir), os.getcwd()]:
         if not os.path.exists(root):
             continue
         for dirpath, _, filenames in os.walk(root):
-            if "ffmpeg" in filenames:
-                cand = os.path.join(dirpath, "ffmpeg")
-                if os.path.getsize(cand) > 1000000:
-                    found_src = cand
-                    break
-        if found_src:
-            break
-
-    if not found_src:
-        return None
-
-    target_bin = os.path.join(os.path.expanduser("~"), "ffmpeg")
-    try:
-        if not os.path.exists(target_bin) or os.path.getsize(target_bin) < 1000000:
-            shutil.copy2(found_src, target_bin)
-        os.chmod(target_bin, 0o755)
-        return target_bin
-    except Exception:
-        return found_src
+            for fname in ["ffmpeg", "libffmpeg.so"]:
+                if fname in filenames:
+                    cand = os.path.join(dirpath, fname)
+                    if os.path.getsize(cand) > 1000000:
+                        return cand
+    return None
 
 def main(page: ft.Page):
     try:
@@ -102,7 +103,6 @@ def main(page: ft.Page):
         def toggle_url_from_list(yt_url, btn_control):
             lines = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
             if yt_url in lines:
-                # Ha már benne volt -> töröljük (visszavonás!) és visszaállítjuk pirosra
                 lines = [l for l in lines if l != yt_url]
                 url_box.value = "\n".join(lines)
                 btn_control.text = "+ Hozzáad"
@@ -111,7 +111,6 @@ def main(page: ft.Page):
                 status_text.value = "Eltávolítva a listából."
                 status_text.color = "#BDBDBD"
             else:
-                # Ha még nincs benne -> hozzáadjuk és szürkére állítjuk
                 lines.append(yt_url)
                 url_box.value = "\n".join(lines)
                 btn_control.text = "✓ Hozzáadva"
@@ -413,7 +412,7 @@ def main(page: ft.Page):
                 "postprocessors": postprocessors,
             }
             if ffmpeg_bin:
-                ydl_opts["ffmpeg_location"] = ffmpeg_bin
+                ydl_opts["ffmpeg_location"] = os.path.dirname(ffmpeg_bin)
 
             state["total"] = len(links)
             ok = 0
