@@ -1,61 +1,47 @@
 import os
-import glob
+import re
 import time
 import shutil
 import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.3.3"
+APP_VERSION = "v1.4.0"
 
 class DownloadCancelled(Exception):
     pass
 
+def normalize_yt_url(url):
+    url = url.strip()
+    m = re.search(r"(?:v=|youtu\.be/|shorts/)([A-Za-z0-9_-]{11})", url)
+    if m:
+        return "https://youtube.com" + "/watch?v=" + m.group(1)
+    return url
+
 def setup_ffmpeg_tools():
-    bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
-    os.makedirs(bin_dir, exist_ok=True)
-
-    tools = {
-        "ffmpeg": [
-            "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffmpeg.so",
-            "/data/app/*/*/lib/arm64/libffmpeg.so",
-            "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
-            "/data/data/org.hardcoreapps.yt_letolto/lib/libffmpeg.so",
-        ],
-        "ffprobe": [
-            "/data/app/*/org.hardcoreapps.yt_letolto*/lib/arm64/libffprobe.so",
-            "/data/app/*/*/lib/arm64/libffprobe.so",
-            "/data/user/0/org.hardcoreapps.yt_letolto/lib/libffprobe.so",
-            "/data/data/org.hardcoreapps.yt_letolto/lib/libffprobe.so",
-        ],
-    }
-
-    found_ffmpeg = None
-    for tool_name, patterns in tools.items():
-        target = os.path.join(bin_dir, tool_name)
-        for pat in patterns:
-            matches = glob.glob(pat)
-            for m in matches:
-                if os.path.exists(m) and os.path.getsize(m) > 500000:
-                    try:
-                        if os.path.lexists(target):
-                            os.remove(target)
-                        os.symlink(m, target)
-                    except Exception:
-                        try:
-                            shutil.copy2(m, target)
-                            os.chmod(target, 0o755)
-                        except Exception:
-                            target = m
-                    if tool_name == "ffmpeg":
-                        found_ffmpeg = target
-                    break
-            if tool_name == "ffmpeg" and found_ffmpeg:
-                break
-
-    if found_ffmpeg:
-        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-        return bin_dir
+    try:
+        import ha_ffmpeg
+        pkg_dir = ha_ffmpeg.get_dir()
+        bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        for tool in ["ffmpeg", "ffprobe"]:
+            src = os.path.join(pkg_dir, tool)
+            dst = os.path.join(bin_dir, tool)
+            if os.path.exists(src):
+                if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
+                    shutil.copy2(src, dst)
+                try:
+                    os.chmod(dst, 0o755)
+                except Exception:
+                    pass
+        if os.path.exists(os.path.join(bin_dir, "ffmpeg")):
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+            return bin_dir
+        if os.path.exists(os.path.join(pkg_dir, "ffmpeg")):
+            os.environ["PATH"] = pkg_dir + os.pathsep + os.environ.get("PATH", "")
+            return pkg_dir
+    except Exception:
+        pass
     return None
 
 def main(page: ft.Page):
@@ -147,6 +133,8 @@ def main(page: ft.Page):
                         "quiet": True,
                         "extract_flat": True,
                         "nocheckcertificate": True,
+                        "force_ipv4": True,
+                        "socket_timeout": 12,
                     }
                     with yt_dlp.YoutubeDL(ydl_search_opts) as ydl:
                         res = ydl.extract_info(f"ytsearch10:{q}", download=False)
@@ -238,7 +226,7 @@ def main(page: ft.Page):
         )
 
         def check_first_link(e):
-            links = [l.strip() for l in (url_box.value or "").splitlines() if l.strip()]
+            links = [normalize_yt_url(l) for l in (url_box.value or "").splitlines() if l.strip()]
             if not links:
                 status_text.value = "Adj meg egy linket az ellenőrzéshez!"
                 page.update()
@@ -254,6 +242,8 @@ def main(page: ft.Page):
                         "quiet": True,
                         "noplaylist": True,
                         "nocheckcertificate": True,
+                        "force_ipv4": True,
+                        "socket_timeout": 12,
                     }
                     with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                         info = ydl.extract_info(target_url, download=False)
@@ -335,7 +325,7 @@ def main(page: ft.Page):
             on_click=lambda e: dir_picker.get_directory_path(dialog_title="Válassz mentési mappát"),
         )
 
-        progress_bar = ft.ProgressBar(value=0, color="#E53935")
+        progress_bar = ft.ProgressBar(value=0, color="#E53935", bgcolor="#333338", height=8)
         status_text = ft.Text("Várakozás linkekre...", size=13)
 
         def paste_clipboard(e):
@@ -364,9 +354,13 @@ def main(page: ft.Page):
                     pct = downloaded / total
                     progress_bar.value = pct
                     status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {int(pct * 100)}%"
-                    page.update()
+                else:
+                    mb = downloaded / (1024 * 1024)
+                    status_text.value = f"[{state['idx']}/{state['total']}] Letöltés: {mb:.1f} MB..."
+                page.update()
             elif d["status"] == "finished":
-                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás..."
+                progress_bar.value = None
+                status_text.value = f"[{state['idx']}/{state['total']}] Átalakítás (FFmpeg)..."
                 page.update()
 
         def stop_download(e):
@@ -377,6 +371,10 @@ def main(page: ft.Page):
                 page.update()
 
         def download_worker(links):
+            status_text.value = "1/3: Mappa és FFmpeg ellenőrzése..."
+            progress_bar.value = None
+            page.update()
+
             save_dir = dir_field.value.strip() or "/storage/emulated/0/Download/HardcoreApps"
             try:
                 os.makedirs(save_dir, exist_ok=True)
@@ -406,6 +404,7 @@ def main(page: ft.Page):
                 if not ffmpeg_dir:
                     status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
                     status_text.color = "#EF5350"
+                    progress_bar.value = 0
                     state["downloading"] = False
                     play_btn.disabled = False
                     stop_btn.disabled = True
@@ -426,9 +425,11 @@ def main(page: ft.Page):
                 "progress_hooks": [progress_hook],
                 "nocheckcertificate": True,
                 "noplaylist": True,
+                "force_ipv4": True,
                 "postprocessors": postprocessors,
-                "retries": 5,
-                "fragment_retries": 5,
+                "socket_timeout": 12,
+                "retries": 2,
+                "fragment_retries": 2,
             }
             if fmt_dropdown.value == "Videó (MP4)" and ffmpeg_dir:
                 ydl_opts["merge_output_format"] = "mp4"
@@ -439,27 +440,30 @@ def main(page: ft.Page):
             ok = 0
             try:
                 import yt_dlp
-                for idx, url in enumerate(links, start=1):
+                for idx, raw_url in enumerate(links, start=1):
                     if stop_event.is_set():
                         raise DownloadCancelled("Leállítva")
+                    url = normalize_yt_url(raw_url)
                     state["idx"] = idx
-                    progress_bar.value = 0
-                    status_text.value = f"[{idx}/{state['total']}] Kapcsolódás..."
+                    status_text.value = f"[{idx}/{state['total']}] 2/3: Kapcsolódás: {url[-11:]}..."
                     page.update()
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                         ydl.download([url])
                     ok += 1
+                progress_bar.value = 1.0
                 status_text.value = f"Kész! Mentve ide: {save_dir}"
                 status_text.color = "#66BB6A"
             except DownloadCancelled:
+                progress_bar.value = 0
                 status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
                 status_text.color = "#EF5350"
             except Exception as ex:
+                progress_bar.value = 0
                 err_msg = str(ex)
                 if "DRM" in err_msg:
                     status_text.value = "Hiba: Ez a zene DRM-védett! Válassz másik feltöltést."
                 else:
-                    status_text.value = f"Hiba: {err_msg[:65]}"
+                    status_text.value = f"Hiba: {err_msg[:75]}"
                 status_text.color = "#EF5350"
             finally:
                 state["downloading"] = False
@@ -479,8 +483,9 @@ def main(page: ft.Page):
             state["downloading"] = True
             play_btn.disabled = True
             stop_btn.disabled = False
-            status_text.color = None
-            progress_bar.value = 0
+            status_text.color = "#90CAF9"
+            status_text.value = "Indítás..."
+            progress_bar.value = None
             page.update()
             threading.Thread(target=download_worker, args=(links,), daemon=True).start()
 
