@@ -1,4 +1,5 @@
 import os
+import sys
 import re
 import time
 import shutil
@@ -6,7 +7,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.4.1"
+APP_VERSION = "v1.4.2"
 
 class DownloadCancelled(Exception):
     pass
@@ -19,30 +20,53 @@ def normalize_yt_url(url):
     return url
 
 def setup_ffmpeg_tools():
+    search_dirs = []
     try:
         import ha_ffmpeg
-        pkg_dir = ha_ffmpeg.get_dir()
-        bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
+        search_dirs.append(ha_ffmpeg.get_dir())
+    except Exception:
+        pass
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    search_dirs.extend([
+        os.path.join(base_dir, "assets", "bin"),
+        os.path.join(base_dir, "bin"),
+        os.path.join(base_dir, "ha_ffmpeg"),
+        os.path.join(os.getcwd(), "assets", "bin"),
+    ])
+
+    for p in sys.path:
+        if p and os.path.isdir(p):
+            search_dirs.append(os.path.join(p, "ha_ffmpeg"))
+
+    bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
+    try:
         os.makedirs(bin_dir, exist_ok=True)
+    except Exception:
+        pass
+
+    for s_dir in search_dirs:
+        if not s_dir or not os.path.exists(os.path.join(s_dir, "ffmpeg")):
+            continue
         for tool in ["ffmpeg", "ffprobe"]:
-            src = os.path.join(pkg_dir, tool)
+            src = os.path.join(s_dir, tool)
             dst = os.path.join(bin_dir, tool)
             if os.path.exists(src):
-                if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
-                    shutil.copy2(src, dst)
                 try:
+                    if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
+                        shutil.copy2(src, dst)
                     os.chmod(dst, 0o755)
                 except Exception:
                     pass
         if os.path.exists(os.path.join(bin_dir, "ffmpeg")):
             os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
             return bin_dir
-        if os.path.exists(os.path.join(pkg_dir, "ffmpeg")):
-            os.environ["PATH"] = pkg_dir + os.pathsep + os.environ.get("PATH", "")
-            return pkg_dir
-    except Exception:
-        pass
+        if os.path.exists(os.path.join(s_dir, "ffmpeg")):
+            os.environ["PATH"] = s_dir + os.pathsep + os.environ.get("PATH", "")
+            return s_dir
+
     return None
+
 
 def main(page: ft.Page):
     try:
