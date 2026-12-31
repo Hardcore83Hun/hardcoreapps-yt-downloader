@@ -57,11 +57,11 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.8" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.8.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.9" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.9.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.4.8_APK
-          path: build/apk/YT_Letolto_v1.4.8.apk
+          name: YT_Letolto_v1.4.9_APK
+          path: build/apk/YT_Letolto_v1.4.9.apk
