@@ -6,7 +6,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.3.1"
+APP_VERSION = "v1.3.2"
 
 class DownloadCancelled(Exception):
     pass
@@ -50,7 +50,6 @@ def main(page: ft.Page):
         page.bgcolor = "#121214"
         page.padding = ft.padding.only(left=16, right=16, top=42, bottom=16)
 
-        # --- NAGY (280x280) BELSŐ INDÍTÓKÉPERNYŐ ---
         splash_screen = ft.Container(
             content=ft.Column(
                 [
@@ -71,7 +70,6 @@ def main(page: ft.Page):
         stop_event = threading.Event()
         state = {"downloading": False, "idx": 0, "total": 0}
 
-        # --- MAPPA TALLÓZÓ (FILE PICKER) ---
         def on_dir_picked(e: ft.FilePickerResultEvent):
             if e.path:
                 dir_field.value = e.path
@@ -88,7 +86,6 @@ def main(page: ft.Page):
             hint_text="Illeszd be ide a YouTube linkeket...",
         )
 
-        # --- 10 TALÁLATOS ZENEKERESŐ PANEL (VISSZAVONHATÓ SZÜRKE GOMBBAL) ---
         search_input = ft.TextField(
             label="Előadó vagy zene címe",
             hint_text="Pl. Amnesys...",
@@ -209,7 +206,6 @@ def main(page: ft.Page):
             expand=True,
         )
 
-        # --- ELŐNÉZET KÁRTYA ---
         preview_title = ft.Text("", weight=ft.FontWeight.BOLD, size=13)
         preview_meta = ft.Text("", size=11, color="#BDBDBD")
         preview_img = ft.Image(src="", width=110, height=62, fit=ft.ImageFit.COVER, border_radius=6, visible=False)
@@ -243,7 +239,6 @@ def main(page: ft.Page):
                         "quiet": True,
                         "noplaylist": True,
                         "nocheckcertificate": True,
-                        "extractor_args": {"youtube": {"player_client": ["tv", "mweb", "ios", "android"]}},
                     }
                     with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                         info = ydl.extract_info(target_url, download=False)
@@ -261,12 +256,15 @@ def main(page: ft.Page):
                         preview_card.visible = True
                         status_text.value = "Előnézet betöltve! Ellenőrizheted a videót."
                 except Exception as ex:
-                    status_text.value = f"Előnézet hiba: {str(ex)[:45]}"
+                    err_msg = str(ex)
+                    if "DRM" in err_msg:
+                        status_text.value = "Ez a videó DRM-védett! Válassz másik feltöltést."
+                    else:
+                        status_text.value = f"Előnézet hiba: {err_msg[:45]}"
                 page.update()
 
             threading.Thread(target=worker, daemon=True).start()
 
-        # --- FORMÁTUM ÉS MINŐSÉG VÁLASZTÓ ---
         fmt_dropdown = ft.Dropdown(
             label="Formátum",
             value="Csak hang (MP3)",
@@ -414,7 +412,6 @@ def main(page: ft.Page):
                 "nocheckcertificate": True,
                 "noplaylist": True,
                 "postprocessors": postprocessors,
-                "extractor_args": {"youtube": {"player_client": ["tv", "mweb", "ios", "android"]}},
                 "retries": 5,
                 "fragment_retries": 5,
             }
@@ -443,7 +440,11 @@ def main(page: ft.Page):
                 status_text.value = f"Leállítva! ({ok}/{state['total']} készült el)"
                 status_text.color = "#EF5350"
             except Exception as ex:
-                status_text.value = f"Hiba: {str(ex)[:65]}"
+                err_msg = str(ex)
+                if "DRM" in err_msg:
+                    status_text.value = "Hiba: Ez a zene DRM-védett! Válassz másik feltöltést."
+                else:
+                    status_text.value = f"Hiba: {err_msg[:65]}"
                 status_text.color = "#EF5350"
             finally:
                 state["downloading"] = False
