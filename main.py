@@ -7,7 +7,7 @@ import traceback
 import threading
 import flet as ft
 
-APP_VERSION = "v1.4.2"
+APP_VERSION = "v1.4.5"
 
 class DownloadCancelled(Exception):
     pass
@@ -20,52 +20,30 @@ def normalize_yt_url(url):
     return url
 
 def setup_ffmpeg_tools():
-    search_dirs = []
-    try:
-        import ha_ffmpeg
-        search_dirs.append(ha_ffmpeg.get_dir())
-    except Exception:
-        pass
-
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    search_dirs.extend([
-        os.path.join(base_dir, "assets", "bin"),
-        os.path.join(base_dir, "bin"),
-        os.path.join(base_dir, "ha_ffmpeg"),
-        os.path.join(os.getcwd(), "assets", "bin"),
-    ])
-
-    for p in sys.path:
-        if p and os.path.isdir(p):
-            search_dirs.append(os.path.join(p, "ha_ffmpeg"))
-
+    import glob
     bin_dir = os.path.join(os.path.expanduser("~"), "yt_bin")
-    try:
-        os.makedirs(bin_dir, exist_ok=True)
-    except Exception:
-        pass
+    os.makedirs(bin_dir, exist_ok=True)
+    dst_ffmpeg = os.path.join(bin_dir, "ffmpeg")
 
-    for s_dir in search_dirs:
-        if not s_dir or not os.path.exists(os.path.join(s_dir, "ffmpeg")):
-            continue
-        for tool in ["ffmpeg", "ffprobe"]:
-            src = os.path.join(s_dir, tool)
-            dst = os.path.join(bin_dir, tool)
-            if os.path.exists(src):
+    patterns = [
+        "/data/app/**/org.hardcoreapps*/lib/arm64/libffmpeg.so",
+        "/data/app/*org.hardcoreapps*/lib/arm64/libffmpeg.so",
+        "/data/data/org.hardcoreapps*/lib/libffmpeg.so",
+    ]
+    for pat in patterns:
+        for found in glob.glob(pat, recursive=True):
+            if os.path.exists(found):
                 try:
-                    if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
-                        shutil.copy2(src, dst)
-                    os.chmod(dst, 0o755)
+                    if os.path.islink(dst_ffmpeg) or os.path.exists(dst_ffmpeg):
+                        os.remove(dst_ffmpeg)
+                    os.symlink(found, dst_ffmpeg)
+                    os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+                    return bin_dir
                 except Exception:
-                    pass
-        if os.path.exists(os.path.join(bin_dir, "ffmpeg")):
-            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-            return bin_dir
-        if os.path.exists(os.path.join(s_dir, "ffmpeg")):
-            os.environ["PATH"] = s_dir + os.pathsep + os.environ.get("PATH", "")
-            return s_dir
-
+                    os.environ["PATH"] = os.path.dirname(found) + os.pathsep + os.environ.get("PATH", "")
+                    return found
     return None
+
 
 
 def main(page: ft.Page):
@@ -423,15 +401,7 @@ def main(page: ft.Page):
                     })
                     postprocessors.append({"key": "FFmpegMetadata"})
             else:
-                if not ffmpeg_dir:
-                    status_text.value = "Hiba: Az FFmpeg konvertáló motor nem található!"
-                    status_text.color = "#EF5350"
-                    progress_bar.value = 0
-                    state["downloading"] = False
-                    play_btn.disabled = False
-                    stop_btn.disabled = True
-                    page.update()
-                    return
+               
                 fmt = "bestaudio*/best"
                 kbps = qual_dropdown.value.replace(" kbps", "")
                 postprocessors.append({
