@@ -47,20 +47,18 @@ jobs:
           cp ha_ffmpeg_pkg/ha_ffmpeg/ffprobe assets/bin/ffprobe
           printf 'import os\ndef get_dir():\n    return os.path.dirname(os.path.abspath(__file__))\n' > ha_ffmpeg_pkg/ha_ffmpeg/__init__.py
           printf 'from setuptools import setup\nsetup(name="ha-ffmpeg", version="1.0.0", packages=["ha_ffmpeg"], package_data={"ha_ffmpeg": ["ffmpeg", "ffprobe"]}, include_package_data=True)\n' > ha_ffmpeg_pkg/setup.py
-          pip wheel ./ha_ffmpeg_pkg -w ./wheels
-          pip install ./wheels/ha_ffmpeg-1.0.0-py3-none-any.whl
-          echo "./wheels/ha_ffmpeg-1.0.0-py3-none-any.whl" >> requirements.txt
+          pip install ./ha_ffmpeg_pkg
 
       - name: Build Signed Android APK
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.2" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.2.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.3" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.3.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.4.2_APK
-          path: build/apk/YT_Letolto_v1.4.2.apk
+          name: YT_Letolto_v1.4.3_APK
+          path: build/apk/YT_Letolto_v1.4.3.apk
