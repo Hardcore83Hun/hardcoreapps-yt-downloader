@@ -370,8 +370,12 @@ def main(page: ft.Page):
             save_dir = dir_field.value.strip() or "/storage/emulated/0/Download/HardcoreApps"
             try:
                 os.makedirs(save_dir, exist_ok=True)
+                test_file = os.path.join(save_dir, ".write_test")
+                with open(test_file, "w") as tf:
+                    tf.write("ok")
+                os.remove(test_file)
             except Exception:
-                save_dir = "/storage/emulated/0/Download"
+                save_dir = os.path.join(os.path.expanduser("~"), "Downloads")
                 os.makedirs(save_dir, exist_ok=True)
 
             outtmpl = os.path.join(save_dir, "%(title)s.%(ext)s")
