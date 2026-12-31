@@ -34,27 +34,20 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Prepare HA Icon, Splash and Slim Android FFmpeg
+      - name: Prepare HA Icon and Splash
         run: |
           python prepare_icon.py
-          sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          BASE="https://github.com"
-          USER="eugeneware"
-          curl -L -o android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          aarch64-linux-gnu-strip --strip-all android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so || true
-          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
       - name: Build Signed Android APK
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.5" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.5.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.4.6" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True
+          mv build/apk/*.apk build/apk/YT_Letolto_v1.4.6.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.4.5_APK
-          path: build/apk/YT_Letolto_v1.4.5.apk
+          name: YT_Letolto_v1.4.6_APK
+          path: build/apk/YT_Letolto_v1.4.6.apk
