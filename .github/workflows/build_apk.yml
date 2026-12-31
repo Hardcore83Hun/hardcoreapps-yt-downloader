@@ -19,7 +19,7 @@ jobs:
           python-version: '3.11'
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -41,25 +41,27 @@ jobs:
           BASE="https://github.com"
           USER="eugeneware"
           curl -L -o libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          aarch64-linux-gnu-strip --strip-all libffmpeg.so || true
-          chmod 755 libffmpeg.so
+          curl -L -o libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
+          aarch64-linux-gnu-strip --strip-all libffmpeg.so libffprobe.so || true
+          chmod 755 libffmpeg.so libffprobe.so
           FLET_SITE=$(python -c "import flet, os; print(os.path.dirname(flet.__file__))")
           find "$FLET_SITE" -path "*/android/app/src/main" -type d | while read d; do
             mkdir -p "$d/jniLibs/arm64-v8a"
             cp libffmpeg.so "$d/jniLibs/arm64-v8a/libffmpeg.so"
+            cp libffprobe.so "$d/jniLibs/arm64-v8a/libffprobe.so"
           done
-          rm -f libffmpeg.so
+          rm -f libffmpeg.so libffprobe.so
 
       - name: Build Signed Android APK
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.1" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
-          mv build/apk/*.apk build/apk/YT_Letolto_v1.5.1.apk
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.2" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
+          mv build/apk/*.apk build/apk/YT_Letolto_v1.5.2.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.5.1_APK
-          path: build/apk/YT_Letolto_v1.5.1.apk
+          name: YT_Letolto_v1.5.2_APK
+          path: build/apk/YT_Letolto_v1.5.2.apk
