@@ -43,21 +43,24 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > "$PWD/hardcoreapps.keystore"
-          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.5" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
-          sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
+          flet build apk --project "YT Letolto" --org "org.hardcoreapps" --build-version "1.5.6" --splash-color "#121214" --splash-dark-color "#121214" --android-adaptive-icon-background "#121214" --android-signing-key-store "$PWD/hardcoreapps.keystore" --android-signing-key-alias hardcore --android-signing-key-store-password hardcore123 --android-signing-key-password hardcore123 --android-permissions android.permission.INTERNET=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.READ_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
+          sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu zip
           BASE="https://github.com"
           USER="eugeneware"
-          mkdir -p build/flutter/android/app/src/main/jniLibs/arm64-v8a
-          curl -L -o build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
-          curl -L -o build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
-          aarch64-linux-gnu-strip --strip-all build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so || true
-          chmod 755 build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffprobe.so
-          python -c 'p="build/flutter/android/app/src/main/AndroidManifest.xml"; s=open(p).read(); s=s.replace("android:extractNativeLibs=\"false\"", "android:extractNativeLibs=\"true\"") if "extractNativeLibs" in s else s.replace("<application", "<application android:extractNativeLibs=\"true\"", 1); open(p,"w").write(s)'
-          (cd build/flutter && flutter build apk --release --build-number=155 --build-name=1.5.5)
-          cp build/flutter/build/app/outputs/flutter-apk/app-release.apk build/apk/YT_Letolto_v1.5.5.apk
+          mkdir -p apk_inject/lib/arm64-v8a
+          curl -L -o apk_inject/lib/arm64-v8a/libffmpeg.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          curl -L -o apk_inject/lib/arm64-v8a/libffprobe.so "$BASE/$USER/ffmpeg-static/releases/download/b6.0/ffprobe-linux-arm64"
+          aarch64-linux-gnu-strip --strip-all apk_inject/lib/arm64-v8a/libffmpeg.so apk_inject/lib/arm64-v8a/libffprobe.so || true
+          chmod 755 apk_inject/lib/arm64-v8a/libffmpeg.so apk_inject/lib/arm64-v8a/libffprobe.so
+          ORIG_APK=$(ls build/apk/*.apk | head -n 1)
+          (cd apk_inject && zip -0 -r "../$ORIG_APK" lib/)
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name "zipalign" | sort -V | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          "$ZIPALIGN" -f -p 4 "$ORIG_APK" build/apk/aligned.apk
+          "$APKSIGNER" sign --ks "$PWD/hardcoreapps.keystore" --ks-key-alias hardcore --ks-pass pass:hardcore123 --key-pass pass:hardcore123 --out build/apk/YT_Letolto_v1.5.6.apk build/apk/aligned.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YT_Letolto_v1.5.5_APK
-          path: build/apk/YT_Letolto_v1.5.5.apk
+          name: YT_Letolto_v1.5.6_APK
+          path: build/apk/YT_Letolto_v1.5.6.apk
